@@ -48,7 +48,7 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
 
   function update() {
     const state = getState();
-    level.textContent = `レベル${state.level}${state.remaining === null ? '' : `　あと${state.remaining}つ`}`;
+    level.textContent = `レベル${state.level}${state.remaining === null ? (state.loading ? '' : '　ぜんぶ クリア！') : `　あと${state.remaining}つ`}`;
     population.textContent = `人口 ${state.population}人`;
     count.textContent = state.entries.length;
     if (dialog.open) updateList(state);
@@ -98,14 +98,15 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
     return true;
   }
 
-  function updateList({ entries, population, loading }) {
-    const version = JSON.stringify([loading, population === 0,
+  function updateList({ entries, population, loading, remaining }) {
+    const version = JSON.stringify([loading, population === 0, remaining === null,
       entries.map(({ questId, residentId, done, current }) => [questId, residentId, done, current])]);
     if (version === listVersion) return;
     listVersion = version;
     const focusedId = document.activeElement?.dataset.questId;
     if (!entries.length) {
       list.replaceChildren(element('p', loading ? 'いらいを よんでいるよ'
+        : remaining === null ? 'すごい！ いまの いらいを ぜんぶ かいけつしたよ。つぎの いらいを まっててね'
         : population === 0 ? noResident : '今は いらいが ないよ'));
     } else {
       list.replaceChildren(...entries.map(entry => {

@@ -7,6 +7,9 @@ export const LEVELS = {
   3: { need: 3, expand: 4 },
   4: { need: 4, unlock: ['shop'] },
   5: { need: 4, unlock: ['park'], expand: 4 },
+  6: { need: 4 },
+  7: { need: 5, expand: 4 },
+  8: { need: 5 },
 };
 
 export function unlockedTools(level) {

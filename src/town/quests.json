@@ -334,5 +334,260 @@
       "target": "road",
       "n": 50
     }
+  },
+  {
+    "id": "q6-01",
+    "level": 6,
+    "text": "まちが 人気に なって、住みたい 人が ふえて いるよ。",
+    "goal": "人口を 50人に する",
+    "condition": {
+      "type": "population",
+      "n": 50
+    }
+  },
+  {
+    "id": "q6-02",
+    "level": 6,
+    "text": "近くに お店が 2つ あると、くらべて 買えて べんりだね。",
+    "goal": "家の 近くに お店を 2つ",
+    "condition": {
+      "type": "near",
+      "target": "shop",
+      "radius": 4,
+      "n": 2
+    }
+  },
+  {
+    "id": "q6-03",
+    "level": 6,
+    "text": "はたらく 人が ふえたよ。ビルを ふやして、はたらく 場所を ふやそう。",
+    "goal": "ビルを 6つに する",
+    "condition": {
+      "type": "count",
+      "target": "tower",
+      "n": 6
+    }
+  },
+  {
+    "id": "q6-04",
+    "level": 6,
+    "text": "家の すぐ そばに 木が いっぱい あると、夏も すずしいんだ。",
+    "goal": "家の すぐ 近くに 木を 5本",
+    "condition": {
+      "type": "near",
+      "target": "tree",
+      "radius": 2,
+      "n": 5
+    }
+  },
+  {
+    "id": "q6-05",
+    "level": 6,
+    "text": "公園が ふえたら、いろんな あそびが できるね。",
+    "goal": "公園を 3つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 3
+    }
+  },
+  {
+    "id": "q6-06",
+    "level": 6,
+    "text": "家族で ひっこして くる 人が たくさん いるよ。",
+    "goal": "家を 20けんに する",
+    "condition": {
+      "type": "count",
+      "target": "house",
+      "n": 20
+    }
+  },
+  {
+    "id": "q6-07",
+    "level": 6,
+    "text": "まちの はしから はしまで、道で 行けるように したいな。",
+    "goal": "道を 70マスに する",
+    "condition": {
+      "type": "count",
+      "target": "road",
+      "n": 70
+    }
+  },
+  {
+    "id": "q7-01",
+    "level": 7,
+    "text": "広がった 土地に 森を つくろう。鳥が よろこぶよ。",
+    "goal": "木を 45本に する",
+    "condition": {
+      "type": "count",
+      "target": "tree",
+      "n": 45
+    }
+  },
+  {
+    "id": "q7-02",
+    "level": 7,
+    "text": "新しい 土地にも 住みたい 人が いるみたい。",
+    "goal": "人口を 65人に する",
+    "condition": {
+      "type": "population",
+      "n": 65
+    }
+  },
+  {
+    "id": "q7-03",
+    "level": 7,
+    "text": "小さい 子が いるから、すぐ 近くに 公園が ほしいの。",
+    "goal": "家の すぐ 近くに 公園を 1つ",
+    "condition": {
+      "type": "near",
+      "target": "park",
+      "radius": 4,
+      "n": 1
+    }
+  },
+  {
+    "id": "q7-04",
+    "level": 7,
+    "text": "お店に 長い 行列が できて いるの。お店を ふやして！",
+    "goal": "お店を 6つに する",
+    "condition": {
+      "type": "count",
+      "target": "shop",
+      "n": 6
+    }
+  },
+  {
+    "id": "q7-05",
+    "level": 7,
+    "text": "はたらく ビルが 家から 近いと、毎朝 楽なんだ。",
+    "goal": "家の 近くに ビルを 1つ",
+    "condition": {
+      "type": "near",
+      "target": "tower",
+      "radius": 6,
+      "n": 1
+    }
+  },
+  {
+    "id": "q7-06",
+    "level": 7,
+    "text": "草の 広場で、みんなで ピクニックが したいな。",
+    "goal": "草を 40マスに する",
+    "condition": {
+      "type": "count",
+      "target": "grass",
+      "n": 40
+    }
+  },
+  {
+    "id": "q7-07",
+    "level": 7,
+    "text": "遠くから 見ても わかる、ビルの まちに したいな。",
+    "goal": "ビルを 10こに する",
+    "condition": {
+      "type": "count",
+      "target": "tower",
+      "n": 10
+    }
+  },
+  {
+    "id": "q7-08",
+    "level": 7,
+    "text": "近所の 人と なかよく したいな。家が 近くに あると いいな。",
+    "goal": "家の 近くに 家を 4けん",
+    "condition": {
+      "type": "near",
+      "target": "house",
+      "radius": 3,
+      "n": 4
+    }
+  },
+  {
+    "id": "q8-01",
+    "level": 8,
+    "text": "目ざせ 人口80人！ 大きな まちに しよう。",
+    "goal": "人口を 80人に する",
+    "condition": {
+      "type": "population",
+      "n": 80
+    }
+  },
+  {
+    "id": "q8-02",
+    "level": 8,
+    "text": "公園が たくさん ある、緑の まちに したいな。",
+    "goal": "公園を 5つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 5
+    }
+  },
+  {
+    "id": "q8-03",
+    "level": 8,
+    "text": "木が 多い まちは、空気が きれいで 気もちいいね。",
+    "goal": "木を 60本に する",
+    "condition": {
+      "type": "count",
+      "target": "tree",
+      "n": 60
+    }
+  },
+  {
+    "id": "q8-04",
+    "level": 8,
+    "text": "重い 荷物を 持って 歩くのは つかれるの。すぐ 近くに お店が ほしい。",
+    "goal": "家の すぐ 近くに お店を 1つ",
+    "condition": {
+      "type": "near",
+      "target": "shop",
+      "radius": 3,
+      "n": 1
+    }
+  },
+  {
+    "id": "q8-05",
+    "level": 8,
+    "text": "みんなが 住める まちに しよう！ 家を もっと たてて。",
+    "goal": "家を 30けんに する",
+    "condition": {
+      "type": "count",
+      "target": "house",
+      "n": 30
+    }
+  },
+  {
+    "id": "q8-06",
+    "level": 8,
+    "text": "道が 100マスに なったら、まちの おまつりを しよう！",
+    "goal": "道を 100マスに する",
+    "condition": {
+      "type": "count",
+      "target": "road",
+      "n": 100
+    }
+  },
+  {
+    "id": "q8-07",
+    "level": 8,
+    "text": "どの 家からも お店に 行きやすい まちが いいな。",
+    "goal": "お店を 9つに する",
+    "condition": {
+      "type": "count",
+      "target": "shop",
+      "n": 9
+    }
+  },
+  {
+    "id": "q8-08",
+    "level": 8,
+    "text": "お店まで 道が つながって いないと、車も 通れないよ。",
+    "goal": "自分の 家と お店を 道で つなぐ",
+    "condition": {
+      "type": "connected",
+      "target": "shop"
+    }
   }
 ]
