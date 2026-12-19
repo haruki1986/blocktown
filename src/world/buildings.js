@@ -54,7 +54,7 @@ export class Buildings {
     const building = this.#buildings.get(id);
     if (!building) return false;
 
-    this.#removeBlocks(building);
+    this.#removeBlocks(building, true);
     return this.#buildings.delete(id);
   }
 
@@ -87,11 +87,11 @@ export class Buildings {
     for (const block of blocks) this.#world.set({ ...block, building: id });
   }
 
-  #removeBlocks({ id, kind, x, y, z, turns }) {
+  #removeBlocks({ id, kind, x, y, z, turns }, restoreFloor = false) {
     for (const block of structureBlocks(kind, x, y, z, turns)) {
-      if (this.#world.get(block.x, block.y, block.z)?.building === id) {
-        this.#world.remove(block.x, block.y, block.z);
-      }
+      if (this.#world.get(block.x, block.y, block.z)?.building !== id) continue;
+      if (restoreFloor && block.y === 0) this.#world.eraseFloor(block.x, block.z);
+      else this.#world.remove(block.x, block.y, block.z);
     }
   }
 }

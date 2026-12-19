@@ -236,6 +236,9 @@ export function startTown(container, { profile, town, store }) {
       case 'eraseBlock':
         changed([world.remove(action.x, action.y, action.z)], 'out', 'erase');
         break;
+      case 'eraseFloor':
+        changed([world.eraseFloor(action.x, action.z)], 'out', 'erase');
+        break;
       case 'placeBuilding': {
         const { kind, x, y, z, turns } = action;
         const building = buildings.place(kind, x, y, z, turns);

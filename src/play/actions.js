@@ -11,10 +11,10 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
   if (!target) return { type: 'none' };
 
   if (tool === 'erase') {
+    if (y === 0 && (target.kind === 'ground' || target.kind === 'water')) return { type: 'none' };
     const building = buildings.at(x, y, z);
     if (building) return { type: 'eraseBuilding', id: building.id };
-    if (y === 0) return { type: 'none' };
-    return { type: 'eraseBlock', x, y, z };
+    return { type: y === 0 ? 'eraseFloor' : 'eraseBlock', x, y, z };
   }
 
   if (target.kind === 'road' && ny === 1) return { type: 'none' };

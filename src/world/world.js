@@ -1,4 +1,5 @@
 import { BLOCKS, MAX_HEIGHT, isKind } from './blocks.js';
+import { WATER_RANGE } from './water.js';
 
 /**
  * @typedef {object} Block
@@ -11,6 +12,7 @@ import { BLOCKS, MAX_HEIGHT, isKind } from './blocks.js';
  */
 
 const key = (x, y, z) => `${x},${y},${z}`;
+const floorNeighbors = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 export class World {
   /** @type {Map<string, Block>} */
@@ -51,6 +53,16 @@ export class World {
     if (this.#blocks.delete(cell)) {
       this.version++;
     }
+    return block;
+  }
+
+  eraseFloor(x, z) {
+    const block = this.get(x, 0, z);
+    if (!block || block.kind === 'ground' || block.kind === 'water') return;
+    const besideWater = floorNeighbors.some(([dx, dz]) => this.get(x + dx, 0, z + dz)?.kind === 'water');
+    this.set(besideWater
+      ? { x, y: 0, z, kind: 'water', water: { level: WATER_RANGE + 1, source: true } }
+      : { x, y: 0, z, kind: 'ground' });
     return block;
   }
 
