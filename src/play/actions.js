@@ -17,6 +17,8 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
     return { type: 'eraseBlock', x, y, z };
   }
 
+  if (target.kind === 'road' && ny === 1) return { type: 'none' };
+
   const onWater = target.kind === 'water';
   if (buildingTools.has(tool)) {
     const building = buildings.at(x, y, z);
@@ -29,5 +31,6 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
   const next = onWater ? { x, y, z } : { x: x + nx, y: y + ny, z: z + nz };
   if (next.y > STACK_LIMIT || !world.inBounds(next.x, next.y, next.z)) return { type: 'none' };
   if (!onWater && world.get(next.x, next.y, next.z)) return { type: 'none' };
+  if (world.get(next.x, next.y - 1, next.z)?.kind === 'road') return { type: 'none' };
   return { type: 'placeBlock', ...next, kind: tool };
 }

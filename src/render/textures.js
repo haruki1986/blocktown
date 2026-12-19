@@ -10,9 +10,33 @@ const palettes = {
   trunk: ['#ae794d', '#99643e', '#c89157', '#d29e64'],
   leaves: ['#57c58a', '#43b178', '#75dba0', '#99e1a0'],
   tower: ['#a9b4ed', '#8c9add', '#c4cdf5', '#dce4fc'],
-  rock: ['#858a8d', '#6e7376', '#a2a7a5', '#b6bcb7'],
+  rock: ['#8b8177', '#72685e', '#a69b8e', '#b9afa2'],
   sand: ['#eac68a', '#d6ad6d', '#f3d69f', '#f9e3b5'],
 };
+
+// Unrotated lane markings. The top of the texture faces north (-z).
+const roadMarkings = {
+  single: [],
+  end: [[7, 0, 2, 8]],
+  straight: [[7, 0, 2, 16]],
+  corner: [],
+  tee: [[0, 7, 16, 2], [7, 0, 2, 8]],
+  cross: [[0, 7, 16, 2], [7, 0, 2, 16]],
+};
+
+function drawRoadMarking(context, shape) {
+  const white = '#fffdf4';
+  context.fillStyle = white;
+  for (const rect of roadMarkings[shape]) context.fillRect(...rect);
+  if (shape === 'corner') {
+    context.strokeStyle = white;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(8, 0);
+    context.quadraticCurveTo(8, 8, 16, 8);
+    context.stroke();
+  }
+}
 
 function texture(kind, detail = '') {
   const canvas = document.createElement('canvas');
@@ -45,9 +69,7 @@ function texture(kind, detail = '') {
     fill(colors[3], 2, 4, 4, 1);
     fill(colors[2], 8, 11, 6, 1);
   }
-  if (detail === 'lane') {
-    fill('#fffdf4', 7, 3, 2, 10);
-  }
+  if (kind === 'road') drawRoadMarking(context, detail);
   if (kind === 'roof') {
     for (const y of [3, 7, 11, 15]) fill(colors[1], 0, y, 16, 1);
   }
@@ -82,16 +104,20 @@ export function makeMaterials() {
   const grass = texture('grass');
   const soil = texture('soil');
   const edge = texture('soil', 'grassEdge');
-  const asphalt = texture('road');
+  const roadEdge = new THREE.MeshLambertMaterial({ color: 0x383b40 });
+  const roads = Object.fromEntries(Object.keys(roadMarkings).map(shape => [
+    `road:${shape}`, [roadEdge, roadEdge, texture('road', shape), roadEdge, roadEdge, roadEdge],
+  ]));
   const wall = texture('wall');
   const tower = texture('tower');
   const towerWindows = texture('tower', 'towerWindows');
   const rock = texture('rock');
+  const rockEdge = texture('rock', 'grassEdge');
   return {
     ground: [edge, edge, grass, soil, edge, edge],
     grass: [edge, edge, grass, soil, edge, edge],
     soil,
-    road: [asphalt, asphalt, texture('road', 'lane'), asphalt, asphalt, asphalt],
+    ...roads,
     water: texture('water'),
     wall,
     door: [wall, wall, wall, wall, texture('wall', 'door'), wall],
@@ -101,7 +127,7 @@ export function makeMaterials() {
     leaves: texture('leaves'),
     tower: [towerWindows, towerWindows, tower, tower, towerWindows, towerWindows],
     towerCap: tower,
-    rock: [rock, rock, grass, rock, rock, rock],
+    rock: [rockEdge, rockEdge, grass, rock, rockEdge, rockEdge],
     sand: texture('sand'),
   };
 }

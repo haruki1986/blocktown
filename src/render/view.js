@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { cameraPosition } from '../play/camera.js';
 import { MAX_HEIGHT } from '../world/blocks.js';
+import { roadShape } from '../world/roads.js';
 import { WATER_RANGE } from '../world/water.js';
 import { makeMaterials } from './textures.js';
 
 const animationTime = 150;
 const baseFov = 52;
+const roadHeight = 0.2;
+// Instance colors multiply the texture in linear RGB.
+const lowerRockColor = new THREE.Color(0.78, 0.83, 0.72);
+const upperRockColor = new THREE.Color(2, 1.15, 0.6);
 const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 
 export function createView(canvas, world) {
@@ -19,6 +24,7 @@ export function createView(canvas, world) {
   const removed = new Map();
   const matrix = new THREE.Matrix4();
   const instanceScale = new THREE.Vector3();
+  const rockColor = new THREE.Color();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const point = new THREE.Vector3();
@@ -58,13 +64,14 @@ export function createView(canvas, world) {
   }
 
   function blockHeight(block) {
+    if (block.kind === 'road') return roadHeight;
     if (block.kind !== 'water' || world.get(block.x, block.y + 1, block.z)?.kind === 'water') return 1;
     const level = block.water?.level ?? WATER_RANGE + 1;
     return 0.88 - (WATER_RANGE + 1 - level) * 0.11;
   }
 
-  function setInstance({ block, mesh, index, height: blockSize }, scale) {
-    matrix.makeRotationY(-(block.turns ?? 0) * Math.PI / 2);
+  function setInstance({ block, mesh, index, turns, height: blockSize }, scale) {
+    matrix.makeRotationY(-turns * Math.PI / 2);
     matrix.scale(instanceScale.set(scale, blockSize * scale, scale));
     matrix.setPosition(block.x, block.y - 1 + blockSize / 2, block.z);
     mesh.setMatrixAt(index, matrix);
@@ -75,9 +82,12 @@ export function createView(canvas, world) {
     if (changedBlocks?.length === 0) return;
     for (const batch of batches.values()) batch.entries.length = 0;
     const add = (block, effect, ghost = false) => {
-      if (!batches.has(block.kind)) batches.set(block.kind, { entries: [] });
-      const { entries } = batches.get(block.kind);
-      const entry = { block, height: blockHeight(block), index: entries.length, ghost };
+      const road = block.kind === 'road' ? roadShape(world, block.x, block.y, block.z) : null;
+      const materialKey = road ? `road:${road.shape}` : block.kind;
+      if (!batches.has(materialKey)) batches.set(materialKey, { entries: [] });
+      const { entries } = batches.get(materialKey);
+      const turns = road?.turns ?? block.turns ?? 0;
+      const entry = { block, height: blockHeight(block), index: entries.length, ghost, turns };
       entries.push(entry);
       if (effect) effect.entry = entry;
     };
@@ -88,7 +98,7 @@ export function createView(canvas, world) {
     const { x0, x1, z0, z1 } = world.bounds;
     const center = new THREE.Vector3((x0 + x1) / 2, MAX_HEIGHT / 2, (z0 + z1) / 2);
     const radius = Math.hypot((x1 - x0) / 2 + 1, MAX_HEIGHT / 2 + 2, (z1 - z0) / 2 + 1);
-    for (const [kind, batch] of batches) {
+    for (const [materialKey, batch] of batches) {
       const { entries } = batch;
       const capacity = batch.mesh?.instanceMatrix.count ?? 0;
       if (capacity < entries.length) {
@@ -96,9 +106,9 @@ export function createView(canvas, world) {
           scene.remove(batch.mesh);
           batch.mesh.dispose();
         }
-        batch.mesh = new THREE.InstancedMesh(geometry, materials[kind], Math.max(entries.length, capacity * 2, 16));
+        batch.mesh = new THREE.InstancedMesh(geometry, materials[materialKey], Math.max(entries.length, capacity * 2, 16));
         batch.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        batch.mesh.userData.kind = kind;
+        batch.mesh.userData.materialKey = materialKey;
         scene.add(batch.mesh);
       }
       const { mesh } = batch;
@@ -108,6 +118,15 @@ export function createView(canvas, world) {
         entry.mesh = mesh;
         const effects = entry.ghost ? removed : appearing;
         setInstance(entry, effects.get(cellKey(entry.block))?.scale ?? 1);
+      }
+      if (materialKey === 'rock' && entries.length > 0) {
+        let highestRock = 2;
+        for (const { block } of entries) highestRock = Math.max(highestRock, block.y);
+        for (const { block, index } of entries) {
+          const fraction = Math.max(0, (block.y - 1) / (highestRock - 1));
+          mesh.setColorAt(index, rockColor.lerpColors(lowerRockColor, upperRockColor, fraction));
+        }
+        mesh.instanceColor.needsUpdate = true;
       }
     }
   }
@@ -158,7 +177,7 @@ export function createView(canvas, world) {
     if (!setRay(screenX, screenY)) return null;
     const meshes = [...batches.values()].map(batch => batch.mesh);
     for (const hit of raycaster.intersectObjects(meshes, false)) {
-      const entry = batches.get(hit.object.userData.kind).entries[hit.instanceId];
+      const entry = batches.get(hit.object.userData.materialKey).entries[hit.instanceId];
       if (entry.ghost) continue;
       const { x, y, z } = entry.block;
       hit.object.getMatrixAt(hit.instanceId, matrix);
@@ -189,7 +208,7 @@ export function createView(canvas, world) {
   function dispose() {
     for (const { mesh } of batches.values()) mesh.dispose();
     for (const material of new Set(Object.values(materials).flat())) {
-      material.map.dispose();
+      material.map?.dispose();
       material.dispose();
     }
     geometry.dispose();

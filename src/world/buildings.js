@@ -78,7 +78,8 @@ export class Buildings {
     return blocks.every(({ x, y, z }) => {
       if (!this.#world.inBounds(x, y, z)) return false;
       const existing = this.#world.get(x, y, z);
-      return !existing || existing.kind === 'water' || (id !== undefined && existing.building === id);
+      if (id !== undefined && existing?.building === id) return true;
+      return (!existing || existing.kind === 'water') && this.#world.get(x, y - 1, z)?.kind !== 'road';
     });
   }
 

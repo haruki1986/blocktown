@@ -28,14 +28,18 @@ export function createStartTown(seed) {
     }
   }
 
-  const hillX = 24 + roll(3);
+  const baseRadius = 6;
+  const hillX = Math.min(
+    world.bounds.x1 - baseRadius,
+    Math.max(24 + roll(3), riverX + riverWidth + baseRadius),
+  );
   const hillZ = 10 + roll(12);
-  const hillHeight = 3 + roll(2);
+  const hillHeight = 4 + roll(2);
   for (let y = 1; y <= hillHeight; y++) {
-    const radius = 6 - y;
+    const radius = baseRadius - (y - 1);
     for (let dz = -radius; dz <= radius; dz++) {
-      const halfWidth = radius - Math.abs(dz);
-      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.hypot(dx, dz) > radius) continue;
         world.set({ x: hillX + dx, y, z: hillZ + dz, kind: 'rock' });
       }
     }
