@@ -1,0 +1,96 @@
+import { structureBlocks } from './structures.js';
+
+/**
+ * @typedef {object} Building
+ * @property {string} id
+ * @property {'house'|'tree'|'tower'} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} turns
+ */
+
+export class Buildings {
+  /** @type {Map<string, Building>} */
+  #buildings = new Map();
+  #nextId = 1;
+  #world;
+
+  constructor(world) {
+    this.#world = world;
+  }
+
+  list() {
+    return [...this.#buildings.values()];
+  }
+
+  place(kind, x, y, z, turns) {
+    const blocks = structureBlocks(kind, x, y, z, turns);
+    if (!this.#canPlace(blocks)) return null;
+
+    const id = 'b' + this.#nextId++;
+    const building = { id, kind, x, y, z, turns };
+    this.#putBlocks(id, blocks);
+    this.#buildings.set(id, building);
+    return building;
+  }
+
+  rotate(id) {
+    const building = this.#buildings.get(id);
+    if (!building) return false;
+
+    const { kind, x, y, z, turns } = building;
+    const nextTurns = (turns + 1) % 4;
+    const blocks = structureBlocks(kind, x, y, z, nextTurns);
+    if (!this.#canPlace(blocks, id)) return false;
+
+    this.#removeBlocks(building);
+    this.#putBlocks(id, blocks);
+    building.turns = nextTurns;
+    return true;
+  }
+
+  remove(id) {
+    const building = this.#buildings.get(id);
+    if (!building) return false;
+
+    this.#removeBlocks(building);
+    return this.#buildings.delete(id);
+  }
+
+  at(x, y, z) {
+    return this.#buildings.get(this.#world.get(x, y, z)?.building);
+  }
+
+  /** Registers the building records for an already restored world. */
+  load(list) {
+    this.#buildings.clear();
+    this.#nextId = 1;
+    for (const building of list) {
+      this.#buildings.set(building.id, { ...building });
+      if (/^b\d+$/.test(building.id)) {
+        this.#nextId = Math.max(this.#nextId, Number(building.id.slice(1)) + 1);
+      }
+    }
+  }
+
+  #canPlace(blocks, id) {
+    return blocks.every(({ x, y, z }) => {
+      if (!this.#world.inBounds(x, y, z)) return false;
+      const existing = this.#world.get(x, y, z);
+      return !existing || existing.kind === 'water' || (id !== undefined && existing.building === id);
+    });
+  }
+
+  #putBlocks(id, blocks) {
+    for (const block of blocks) this.#world.set({ ...block, building: id });
+  }
+
+  #removeBlocks({ id, kind, x, y, z, turns }) {
+    for (const block of structureBlocks(kind, x, y, z, turns)) {
+      if (this.#world.get(block.x, block.y, block.z)?.building === id) {
+        this.#world.remove(block.x, block.y, block.z);
+      }
+    }
+  }
+}

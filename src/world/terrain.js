@@ -1,0 +1,57 @@
+import { Buildings } from './buildings.js';
+import { WATER_RANGE } from './water.js';
+import { World } from './world.js';
+
+function seededRoll(seed) {
+  let state = seed >>> 0;
+  return limit => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.floor(state / 0x100000000 * limit);
+  };
+}
+
+/** @param {number} seed */
+export function createStartTown(seed) {
+  const roll = seededRoll(seed);
+  const world = new World({ x0: 0, z0: 0, x1: 31, z1: 31 });
+  const buildings = new Buildings(world);
+  const riverX = 14 + roll(3);
+  const riverWidth = 2 + roll(2);
+
+  for (let z = 0; z <= world.bounds.z1; z++) {
+    for (let x = 0; x <= world.bounds.x1; x++) {
+      if (x >= riverX && x < riverX + riverWidth) {
+        world.set({ x, y: 0, z, kind: 'water', water: { level: WATER_RANGE + 1, source: true } });
+      } else {
+        world.set({ x, y: 0, z, kind: 'ground' });
+      }
+    }
+  }
+
+  const hillX = 24 + roll(3);
+  const hillZ = 10 + roll(12);
+  const hillHeight = 3 + roll(2);
+  for (let y = 1; y <= hillHeight; y++) {
+    const radius = 6 - y;
+    for (let dz = -radius; dz <= radius; dz++) {
+      const halfWidth = radius - Math.abs(dz);
+      for (let dx = -halfWidth; dx <= halfWidth; dx++) {
+        world.set({ x: hillX + dx, y, z: hillZ + dz, kind: 'rock' });
+      }
+    }
+  }
+
+  // Sample spaced sites without replacement so full tree shapes can fit.
+  const forestSites = [];
+  for (let z = 3; z <= 28; z += 5) {
+    for (const x of [2, 5, 8]) forestSites.push({ x, z });
+  }
+  const treeCount = 8 + roll(5);
+  for (let i = 0; i < treeCount; i++) {
+    const [{ x, z }] = forestSites.splice(roll(forestSites.length), 1);
+    buildings.place('tree', x, 1, z, roll(4));
+  }
+  buildings.place('house', 11, 1, 6 + roll(20), roll(4));
+
+  return { world, buildings };
+}

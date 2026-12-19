@@ -1,0 +1,280 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>ブロックのまち</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/town-192.png">
+  <link rel="apple-touch-icon" href="icons/town-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Hiragino Maru Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+      color: #163e49;
+      background: #ade3fa;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #126a76; outline-offset: 3px; }
+
+    #view {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(#7dcdf3 0%, #cbeefa 65%, #eefbf9 100%);
+    }
+
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+
+    header {
+      position: fixed;
+      inset: 0 0 auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+        0 max(10px, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    h1, #fps, #menu, #message:not(:empty) {
+      margin: 0;
+      background: #f5ffffed;
+      border: 1px solid #faffff;
+      border-radius: 12px;
+    }
+
+    h1 { padding: 7px 10px; font-size: clamp(.82rem, 3.5vw, 1rem); }
+    .readout { display: grid; justify-items: end; gap: 5px; }
+    #fps { padding: 4px 8px; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #menu { min-width: 56px; min-height: 56px; padding: 5px 8px; font-size: .74rem; font-weight: bold; pointer-events: auto; }
+    #menu:disabled { cursor: default; }
+
+    #camera-tools {
+      position: fixed;
+      top: 50%;
+      right: max(10px, env(safe-area-inset-right));
+      transform: translateY(-50%);
+      display: grid;
+      gap: 8px;
+    }
+
+    #camera-tools button {
+      min-width: 64px;
+      min-height: 56px;
+      padding: 4px;
+      border: 2px solid #faffff;
+      border-radius: 14px;
+      background: #e2f3f4;
+      box-shadow: 0 3px 0 #163e4950;
+      font-size: .78rem;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    #camera-tools button[data-rotate] { color: #24767d; font-size: 2rem; line-height: 1; }
+    #camera-tools button:active { background: #ffe694; }
+
+    @media (max-height: 480px) {
+      #camera-tools { grid-template-columns: repeat(2, auto); }
+    }
+
+    footer {
+      position: fixed;
+      inset: auto 0 0;
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 0 max(7px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+        max(7px, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    #message { margin: 0; font-size: .85rem; font-weight: bold; text-align: center; }
+    #message:not(:empty) { padding: 6px 12px; }
+
+    #tools {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
+      max-width: 100%;
+      padding: 6px;
+      background: #f3ffffee;
+      border: 1px solid #fff;
+      border-radius: 19px;
+      box-shadow: 0 5px 0 #183e4926, 0 10px 25px #183e492b;
+      pointer-events: auto;
+    }
+
+    #tools button {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 2px;
+      min-width: 56px;
+      min-height: 56px;
+      padding: 4px;
+      border: 2px solid transparent;
+      border-radius: 12px;
+      background: #e2f3f4;
+      font-size: .78rem;
+      font-weight: bold;
+      line-height: 1.1;
+    }
+
+    #tools button[aria-pressed="true"] { border-color: #24767d; background: #ffe694; }
+    #tools button:active { background: #ffe694; }
+    .icon { font-size: 1.35rem; line-height: 1; }
+    .grass-icon {
+      width: 1em;
+      height: 1em;
+      border: 2px solid #a36b43;
+      border-top-color: #48ad38;
+      border-radius: 3px;
+      background: linear-gradient(to bottom, #85de52 25%, #66cf43 25% 43%, transparent 43%),
+        radial-gradient(circle at 25% 60%, #e7ad74 1.5px, transparent 2px),
+        radial-gradient(circle at 45% 75%, #b3774c 1.5px, transparent 2px), #c88e58;
+    }
+    #turn {
+      position: fixed;
+      transform: translate(-50%, -100%);
+      width: 64px;
+      height: 64px;
+      padding: 4px;
+      border: 2px solid #24767d;
+      border-radius: 50%;
+      background: #ffe694;
+      box-shadow: 0 3px 0 #163e4950;
+      font-size: .78rem;
+      font-weight: bold;
+      line-height: 1.1;
+    }
+
+    #turn:not([hidden]) { display: grid; place-content: center; justify-items: center; gap: 2px; }
+    #turn:active { background: #fff2b9; }
+    #turn .icon { color: #24767d; font-size: 1.6rem; }
+    .player { display: flex; align-items: center; gap: 8px; }
+    #message[data-kind="warn"]:not(:empty) { color: #80391e; background: #fff0d3; }
+    #turn { z-index: 1; }
+    header, footer, #camera-tools { z-index: 2; }
+
+    .profile-screen {
+      position: fixed;
+      inset: 0;
+      overflow: auto;
+      padding: max(20px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+        max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      background: linear-gradient(#ade3fa, #ecf8d9);
+    }
+
+    .profile-panel {
+      display: grid;
+      gap: 12px;
+      width: min(100%, 460px);
+      margin-inline: auto;
+      padding: clamp(16px, 5vw, 28px);
+      border: 2px solid #fff;
+      border-radius: 20px;
+      color: #163e49;
+      background: #f7fffb;
+      box-shadow: 0 5px 0 #163e4926;
+    }
+
+    .profile-screen .profile-panel { margin-block: clamp(0px, 6vh, 56px); }
+    dialog.profile-panel { width: min(calc(100% - 28px), 460px); max-height: calc(100% - 28px); }
+    dialog.profile-panel:not([open]) { display: none; }
+    dialog::backdrop { background: #163e4975; }
+    .profile-panel h1, .profile-panel h2 { margin: 0; padding: 0; border: 0; background: none; font-size: 1.5rem; overflow-wrap: anywhere; }
+    .profile-panel form { display: grid; gap: 12px; }
+    .profile-panel p, .backup-reminder p { margin: 0; }
+    .profile-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .profile-panel legend { margin-bottom: 6px; padding: 0; font-weight: bold; }
+    .profile-panel label:not([hidden]) { display: grid; gap: 5px; font-weight: bold; }
+    .profile-panel input:not([type="radio"]), .profile-panel textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px;
+      border: 1px solid #76a6ac;
+      border-radius: 8px;
+      color: inherit;
+      background: #fff;
+      font: inherit;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .profile-panel textarea { resize: vertical; }
+    .age-options, .difficulty-options { display: grid; gap: 6px; }
+    .age-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .difficulty-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .age-options label, .difficulty-options label { position: relative; cursor: pointer; }
+    .profile-panel input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .profile-panel label span, .profile-panel button, .backup-reminder button {
+      min-height: 46px;
+      padding: 8px;
+      border: 2px solid #b1d5d3;
+      border-radius: 10px;
+      background: #e2f3f4;
+      font-weight: bold;
+    }
+    .profile-panel label span { display: grid; place-items: center; text-align: center; font-size: .9rem; }
+    .profile-panel input:checked + span, button.primary { border-color: #ae8427; background: #ffe694; }
+    .profile-panel input:focus-visible + span { outline: 3px solid #126a76; outline-offset: 2px; }
+    .profile-panel .profile-card { display: grid; gap: 4px; min-height: 88px; text-align: start; padding: 10px 14px; overflow-wrap: anywhere; }
+    .profile-card strong { font-size: 1.25rem; }
+    .profile-card span { font-size: .85rem; }
+    .screen-notice { padding: 10px; border: 1px solid #f0cc80; border-radius: 12px; background: #fff0d3; color: #743519; }
+    .screen-notice button { margin-top: 6px; }
+    .form-message { color: #80391e; }
+    .form-message:empty { display: none; }
+    .backup-reminder {
+      position: fixed;
+      z-index: 3;
+      top: calc(max(10px, env(safe-area-inset-top)) + 64px);
+      left: max(10px, env(safe-area-inset-left));
+      max-width: calc(100% - 20px);
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <main id="app" aria-label="ブロックのまち"></main>
+  <template id="town-screen">
+    <div id="view"><canvas aria-label="まち"></canvas></div>
+    <button id="turn" type="button" hidden><span class="icon" aria-hidden="true">↻</span>まわす</button>
+    <header>
+      <div class="player"><h1 id="player-name"></h1><button id="menu" type="button" disabled>メニュー</button></div>
+      <div class="readout">
+        <span id="fps" hidden>– FPS</span>
+      </div>
+    </header>
+    <div id="camera-tools" role="group" aria-label="見かた">
+      <button type="button" data-rotate="-1" aria-label="左に回す">↺</button>
+      <button type="button" data-rotate="1" aria-label="右に回す">↻</button>
+      <button id="camera-angle" type="button">上から</button>
+      <button id="camera-home" type="button">🏠もどる</button>
+    </div>
+    <footer>
+      <p id="message" role="status"></p>
+      <div id="tools" role="group" aria-label="どうぐ">
+        <button type="button" data-tool="grass" aria-pressed="true"><span class="icon grass-icon" aria-hidden="true"></span>草</button>
+        <button type="button" data-tool="road" aria-pressed="false"><span class="icon" aria-hidden="true">🛣️</span>道</button>
+        <button type="button" data-tool="water" aria-pressed="false"><span class="icon" aria-hidden="true">💧</span>水</button>
+        <button type="button" data-tool="house" aria-pressed="false"><span class="icon" aria-hidden="true">🏠</span>家</button>
+        <button type="button" data-tool="tree" aria-pressed="false"><span class="icon" aria-hidden="true">🌳</span>木</button>
+        <button type="button" data-tool="tower" aria-pressed="false"><span class="icon" aria-hidden="true">🏢</span>ビル</button>
+        <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
+      </div>
+    </footer>
+  </template>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

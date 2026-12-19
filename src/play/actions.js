@@ -1,0 +1,33 @@
+import { BLOCKS, STACK_LIMIT, isKind } from '../world/blocks.js';
+
+const buildingTools = new Set(['house', 'tree', 'tower']);
+
+export function decideAction({ tool, hit, world, buildings, turnButtonOpen, lastTurns }) {
+  if (turnButtonOpen) return { type: 'closeTurn' };
+  if (!hit) return { type: 'none' };
+
+  const { x, y, z, normal: [nx, ny, nz] } = hit;
+  const target = world.get(x, y, z);
+  if (!target) return { type: 'none' };
+
+  if (tool === 'erase') {
+    const building = buildings.at(x, y, z);
+    if (building) return { type: 'eraseBuilding', id: building.id };
+    if (y === 0) return { type: 'none' };
+    return { type: 'eraseBlock', x, y, z };
+  }
+
+  const onWater = target.kind === 'water';
+  if (buildingTools.has(tool)) {
+    const building = buildings.at(x, y, z);
+    if (building) return { type: 'showTurn', id: building.id };
+    if (!onWater && ny !== 1) return { type: 'none' };
+    return { type: 'placeBuilding', kind: tool, x, y: onWater ? y : y + 1, z, turns: lastTurns };
+  }
+
+  if (!isKind(tool) || !BLOCKS[tool].placeable) return { type: 'none' };
+  const next = onWater ? { x, y, z } : { x: x + nx, y: y + ny, z: z + nz };
+  if (next.y > STACK_LIMIT || !world.inBounds(next.x, next.y, next.z)) return { type: 'none' };
+  if (!onWater && world.get(next.x, next.y, next.z)) return { type: 'none' };
+  return { type: 'placeBlock', ...next, kind: tool };
+}

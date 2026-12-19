@@ -1,0 +1,202 @@
+import * as THREE from 'three';
+import { cameraPosition } from '../play/camera.js';
+import { MAX_HEIGHT } from '../world/blocks.js';
+import { WATER_RANGE } from '../world/water.js';
+import { makeMaterials } from './textures.js';
+
+const animationTime = 150;
+const baseFov = 52;
+const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
+
+export function createView(canvas, world) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(baseFov, 1, 0.1, 160);
+  const geometry = new THREE.BoxGeometry();
+  const materials = makeMaterials();
+  const batches = new Map();
+  const appearing = new Map();
+  const removed = new Map();
+  const matrix = new THREE.Matrix4();
+  const instanceScale = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const point = new THREE.Vector3();
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  let width = 0;
+  let height = 0;
+  let pixelRatio = 0;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 1));
+  const sun = new THREE.DirectionalLight(0xfff3d7, 1.4);
+  sun.position.set(-9, 18, 10);
+  scene.add(sun);
+
+  function resize() {
+    const nextWidth = canvas.clientWidth;
+    const nextHeight = canvas.clientHeight;
+    const nextRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if (!nextWidth || !nextHeight) return;
+    if (width === nextWidth && height === nextHeight && pixelRatio === nextRatio) return;
+    width = nextWidth;
+    height = nextHeight;
+    pixelRatio = nextRatio;
+    camera.aspect = width / height;
+    // Keep the whole town in view when the shorter side is the width.
+    const halfFov = Math.tan(THREE.MathUtils.degToRad(baseFov / 2));
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfFov / Math.min(1, camera.aspect)));
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(width, height, false);
+  }
+
+  function setPose(pose) {
+    const { x, y, z } = cameraPosition(pose);
+    camera.position.set(x, y, z);
+    camera.lookAt(pose.target.x, 0, pose.target.z);
+    camera.updateMatrixWorld();
+  }
+
+  function blockHeight(block) {
+    if (block.kind !== 'water' || world.get(block.x, block.y + 1, block.z)?.kind === 'water') return 1;
+    const level = block.water?.level ?? WATER_RANGE + 1;
+    return 0.88 - (WATER_RANGE + 1 - level) * 0.11;
+  }
+
+  function setInstance({ block, mesh, index, height: blockSize }, scale) {
+    matrix.makeRotationY(-(block.turns ?? 0) * Math.PI / 2);
+    matrix.scale(instanceScale.set(scale, blockSize * scale, scale));
+    matrix.setPosition(block.x, block.y - 1 + blockSize / 2, block.z);
+    mesh.setMatrixAt(index, matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function sync(changedBlocks) {
+    if (changedBlocks?.length === 0) return;
+    for (const batch of batches.values()) batch.entries.length = 0;
+    const add = (block, effect, ghost = false) => {
+      if (!batches.has(block.kind)) batches.set(block.kind, { entries: [] });
+      const { entries } = batches.get(block.kind);
+      const entry = { block, height: blockHeight(block), index: entries.length, ghost };
+      entries.push(entry);
+      if (effect) effect.entry = entry;
+    };
+    for (const effect of appearing.values()) effect.entry = undefined;
+    for (const block of world.all()) add(block, appearing.get(cellKey(block)));
+    for (const effect of removed.values()) add(effect.block, effect, true);
+
+    const { x0, x1, z0, z1 } = world.bounds;
+    const center = new THREE.Vector3((x0 + x1) / 2, MAX_HEIGHT / 2, (z0 + z1) / 2);
+    const radius = Math.hypot((x1 - x0) / 2 + 1, MAX_HEIGHT / 2 + 2, (z1 - z0) / 2 + 1);
+    for (const [kind, batch] of batches) {
+      const { entries } = batch;
+      const capacity = batch.mesh?.instanceMatrix.count ?? 0;
+      if (capacity < entries.length) {
+        if (batch.mesh) {
+          scene.remove(batch.mesh);
+          batch.mesh.dispose();
+        }
+        batch.mesh = new THREE.InstancedMesh(geometry, materials[kind], Math.max(entries.length, capacity * 2, 16));
+        batch.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        batch.mesh.userData.kind = kind;
+        scene.add(batch.mesh);
+      }
+      const { mesh } = batch;
+      mesh.count = entries.length;
+      mesh.boundingSphere = new THREE.Sphere(center, radius);
+      for (const entry of entries) {
+        entry.mesh = mesh;
+        const effects = entry.ghost ? removed : appearing;
+        setInstance(entry, effects.get(cellKey(entry.block))?.scale ?? 1);
+      }
+    }
+  }
+
+  function pop(blocks, direction) {
+    const start = performance.now();
+    for (const block of blocks) {
+      const key = cellKey(block);
+      appearing.delete(key);
+      removed.delete(key);
+      const effects = direction === 'in' ? appearing : removed;
+      effects.set(key, { block, start, scale: direction === 'in' ? 1.16 : 1 });
+    }
+    sync();
+  }
+
+  function animateBlocks(now) {
+    let rebuild = false;
+    for (const [key, effect] of appearing) {
+      const t = Math.min(1, Math.max(0, (now - effect.start) / animationTime));
+      effect.scale = 1 + 0.16 * (1 - t) * Math.cos(t * Math.PI * 2);
+      if (effect.entry) setInstance(effect.entry, effect.scale);
+      if (t === 1) appearing.delete(key);
+    }
+    for (const [key, effect] of removed) {
+      const t = Math.max(0, (now - effect.start) / animationTime);
+      if (t >= 1) {
+        removed.delete(key);
+        rebuild = true;
+      } else {
+        effect.scale = t < 0.25 ? 1 + 0.7 * t : 1.175 * (1 - t) / 0.75;
+        setInstance(effect.entry, effect.scale);
+      }
+    }
+    if (rebuild) sync();
+  }
+
+  function setRay(screenX, screenY) {
+    resize();
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    pointer.set((screenX - rect.left) / rect.width * 2 - 1, 1 - (screenY - rect.top) / rect.height * 2);
+    raycaster.setFromCamera(pointer, camera);
+    return true;
+  }
+
+  function pick(screenX, screenY) {
+    if (!setRay(screenX, screenY)) return null;
+    const meshes = [...batches.values()].map(batch => batch.mesh);
+    for (const hit of raycaster.intersectObjects(meshes, false)) {
+      const entry = batches.get(hit.object.userData.kind).entries[hit.instanceId];
+      if (entry.ghost) continue;
+      const { x, y, z } = entry.block;
+      hit.object.getMatrixAt(hit.instanceId, matrix);
+      point.copy(hit.face.normal).transformDirection(matrix);
+      return { x, y, z, normal: [point.x, point.y, point.z].map(value => Math.round(value) || 0) };
+    }
+    return null;
+  }
+
+  function groundAt(screenX, screenY) {
+    if (!setRay(screenX, screenY) || !raycaster.ray.intersectPlane(ground, point)) return null;
+    return { x: point.x, z: point.z };
+  }
+
+  function project(x, y, z) {
+    point.set(x, y, z).project(camera);
+    if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 };
+  }
+
+  function render(now) {
+    resize();
+    animateBlocks(now);
+    renderer.render(scene, camera);
+  }
+
+  function dispose() {
+    for (const { mesh } of batches.values()) mesh.dispose();
+    for (const material of new Set(Object.values(materials).flat())) {
+      material.map.dispose();
+      material.dispose();
+    }
+    geometry.dispose();
+    renderer.dispose();
+  }
+
+  resize();
+  sync();
+  return { sync, pick, groundAt, setPose, project, pop, render, dispose };
+}
