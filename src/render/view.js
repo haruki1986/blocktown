@@ -14,12 +14,12 @@ const lowerRockColor = new THREE.Color(0.78, 0.83, 0.72);
 const upperRockColor = new THREE.Color(2, 1.15, 0.6);
 const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 
-function makeRampGeometry() {
-  const geometry = new THREE.BoxGeometry();
+function makeRampGeometry(flatApproach = false) {
+  const geometry = new THREE.BoxGeometry(1, 1, 1, 1, 1, flatApproach ? 2 : 1);
   const positions = geometry.getAttribute('position');
-  // Lower the top vertices on the south edge, keeping the box's UVs and face materials.
+  // Lower the south edge and, if present, the center row of top vertices.
   for (let i = 0; i < positions.count; i++) {
-    if (positions.getY(i) > 0 && positions.getZ(i) > 0) {
+    if (positions.getY(i) > 0 && positions.getZ(i) >= 0) {
       positions.setY(i, roadHeight / rampHeight - 0.5);
     }
   }
@@ -33,6 +33,7 @@ export function createView(canvas, world) {
   const camera = new THREE.PerspectiveCamera(baseFov, 1, 0.1, 160);
   const geometry = new THREE.BoxGeometry();
   const rampGeometry = makeRampGeometry();
+  const turningRampGeometry = makeRampGeometry(true);
   const materials = makeMaterials();
   const batches = new Map();
   const appearing = new Map();
@@ -98,11 +99,18 @@ export function createView(canvas, world) {
     for (const batch of batches.values()) batch.entries.length = 0;
     const add = (block, effect, ghost = false) => {
       const road = block.kind === 'road' ? roadShape(world, block.x, block.y, block.z) : null;
-      const materialKey = road ? `road:${road.shape}` : block.kind;
-      if (!batches.has(materialKey)) batches.set(materialKey, { entries: [] });
+      const isRamp = road?.shape === 'ramp';
+      const hasSideEntries = isRamp && (road.entries & 0b1010) !== 0;
+      let materialKey = road ? `road:${road.shape}` : block.kind;
+      if (hasSideEntries) materialKey += `:${road.entries}`;
+      if (!batches.has(materialKey)) {
+        let batchGeometry = isRamp ? rampGeometry : geometry;
+        if (hasSideEntries) batchGeometry = turningRampGeometry;
+        batches.set(materialKey, { entries: [], geometry: batchGeometry });
+      }
       const { entries } = batches.get(materialKey);
       const turns = road?.turns ?? block.turns ?? 0;
-      const height = road?.shape === 'ramp' ? rampHeight : blockHeight(block);
+      const height = isRamp ? rampHeight : blockHeight(block);
       const entry = { block, height, index: entries.length, ghost, turns };
       entries.push(entry);
       if (effect) effect.entry = entry;
@@ -123,10 +131,8 @@ export function createView(canvas, world) {
           scene.remove(batch.mesh);
           batch.mesh.dispose();
         }
-        const isRamp = materialKey === 'road:ramp';
-        const batchGeometry = isRamp ? rampGeometry : geometry;
-        const material = materials[isRamp ? 'road:straight' : materialKey];
-        batch.mesh = new THREE.InstancedMesh(batchGeometry, material, Math.max(entries.length, capacity * 2, 16));
+        const material = materials[materialKey];
+        batch.mesh = new THREE.InstancedMesh(batch.geometry, material, Math.max(entries.length, capacity * 2, 16));
         batch.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         batch.mesh.userData.materialKey = materialKey;
         scene.add(batch.mesh);
@@ -235,6 +241,7 @@ export function createView(canvas, world) {
     }
     geometry.dispose();
     rampGeometry.dispose();
+    turningRampGeometry.dispose();
     renderer.dispose();
   }
 

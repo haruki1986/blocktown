@@ -1,4 +1,5 @@
 ﻿import * as THREE from 'three';
+import { roadLayout } from '../world/roads.js';
 
 const palettes = {
   grass: ['#66cf43', '#48ad38', '#85de52', '#a4e972'],
@@ -24,7 +25,14 @@ const roadMarkings = {
   cross: [[0, 7, 16, 2], [7, 0, 2, 16]],
 };
 
-function drawRoadMarking(context, shape) {
+function drawRoadMarking(context, detail, entries) {
+  const [shape, turns] = entries ? roadLayout(entries) : [detail, 0];
+  context.save();
+  if (turns) {
+    context.translate(8, 8);
+    context.rotate(turns * Math.PI / 2);
+    context.translate(-8, -8);
+  }
   const white = '#fffdf4';
   context.fillStyle = white;
   for (const rect of roadMarkings[shape]) context.fillRect(...rect);
@@ -33,12 +41,19 @@ function drawRoadMarking(context, shape) {
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(8, 0);
-    context.quadraticCurveTo(8, 8, 16, 8);
+    if (entries) {
+      // Turn at the center crease so the side entry meets the flat road.
+      context.lineTo(8, 8);
+      context.lineTo(16, 8);
+    } else {
+      context.quadraticCurveTo(8, 8, 16, 8);
+    }
     context.stroke();
   }
+  context.restore();
 }
 
-function texture(kind, detail = '') {
+function texture(kind, detail = '', entries = 0) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
   const context = canvas.getContext('2d');
@@ -69,7 +84,7 @@ function texture(kind, detail = '') {
     fill(colors[3], 2, 4, 4, 1);
     fill(colors[2], 8, 11, 6, 1);
   }
-  if (kind === 'road') drawRoadMarking(context, detail);
+  if (kind === 'road') drawRoadMarking(context, detail, entries);
   if (kind === 'roof') {
     for (const y of [3, 7, 11, 15]) fill(colors[1], 0, y, 16, 1);
   }
@@ -105,9 +120,14 @@ export function makeMaterials() {
   const soil = texture('soil');
   const edge = texture('soil', 'grassEdge');
   const roadEdge = new THREE.MeshLambertMaterial({ color: 0x383b40 });
+  const roadFaces = top => [roadEdge, roadEdge, top, roadEdge, roadEdge, roadEdge];
   const roads = Object.fromEntries(Object.keys(roadMarkings).map(shape => [
-    `road:${shape}`, [roadEdge, roadEdge, texture('road', shape), roadEdge, roadEdge, roadEdge],
+    `road:${shape}`, roadFaces(texture('road', shape)),
   ]));
+  roads['road:ramp'] = roads['road:straight'];
+  for (const entries of [3, 7, 9, 11, 13, 15]) {
+    roads[`road:ramp:${entries}`] = roadFaces(texture('road', '', entries));
+  }
   const wall = texture('wall');
   const tower = texture('tower');
   const towerWindows = texture('tower', 'towerWindows');
