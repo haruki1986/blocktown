@@ -58,6 +58,10 @@ function play(profile, town, remind = false) {
       profile.lastBackupAt = Date.now();
       store.updateProfile(profile);
     },
+    onDifficulty(difficulty) {
+      profile.difficulty = difficulty;
+      store.updateProfile(profile);
+    },
     onReplace(replacement) {
       const result = store.saveTown(profile.id, replacement);
       game.stop();

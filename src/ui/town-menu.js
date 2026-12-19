@@ -1,7 +1,9 @@
 import { downloadBackup, exportText } from '../save/backup.js';
 import { confirmChange, freshTown, showRestore } from './profiles.js';
 
-export function bindTownMenu(container, { profile, getTown, onExit, onBackup, onReplace, remind }) {
+const difficultyLabels = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
+
+export function bindTownMenu(container, { profile, getTown, onExit, onBackup, onReplace, onDifficulty, remind }) {
   const menu = container.querySelector('#menu');
   const dialog = document.createElement('dialog');
   dialog.className = 'profile-panel';
@@ -60,15 +62,34 @@ export function bindTownMenu(container, { profile, getTown, onExit, onBackup, on
     download.focus();
   }
 
+  function showDifficulty() {
+    dialog.innerHTML = `
+      <h2>もんだいの むずかしさ</h2>
+      <p>ビルを たてる ときの もんだいが かわるよ。まちは そのままだよ。</p>
+      ${Object.entries(difficultyLabels).map(([value, label]) =>
+        `<button type="button" data-difficulty="${value}" aria-pressed="${profile.difficulty === value}">${label}${profile.difficulty === value ? '（今）' : ''}</button>`).join('')}
+      <button type="button">もどる</button>`;
+    for (const button of dialog.querySelectorAll('[data-difficulty]')) {
+      button.addEventListener('click', () => {
+        onDifficulty(button.dataset.difficulty);
+        showMenu();
+      });
+    }
+    dialog.querySelector('button:last-child').addEventListener('click', showMenu);
+    dialog.querySelector('[aria-pressed="true"]')?.focus();
+  }
+
   function showMenu() {
     dialog.innerHTML = `
       <h2>メニュー</h2>
+      <button type="button">むずかしさ：${difficultyLabels[profile.difficulty]}</button>
       <button type="button">だれが遊ぶ？にもどる</button>
       <button type="button">バックアップをとる</button>
       <button type="button">バックアップからもどす</button>
       <button type="button">さいしょから</button>
       <button type="button">とじる</button>`;
-    const [exit, backup, restore, reset, close] = dialog.querySelectorAll('button');
+    const [difficulty, exit, backup, restore, reset, close] = dialog.querySelectorAll('button');
+    difficulty.addEventListener('click', showDifficulty);
     exit.addEventListener('click', onExit);
     backup.addEventListener('click', showBackup);
     restore.addEventListener('click', () => showRestore(dialog, profile, onReplace, showMenu));

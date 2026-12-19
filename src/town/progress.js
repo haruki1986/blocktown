@@ -10,6 +10,8 @@ export const LEVELS = {
   6: { need: 4 },
   7: { need: 5, expand: 4 },
   8: { need: 5 },
+  9: { need: 5 },
+  10: { need: 6 },
 };
 
 export function unlockedTools(level) {
