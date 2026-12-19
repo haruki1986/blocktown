@@ -1,11 +1,14 @@
 import { sfx } from '../audio/sfx.js';
-import { decideAction } from '../play/actions.js';
+import { decideAction, needsQuiz } from '../play/actions.js';
 import { homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
+import { QuizHistory } from '../quiz/history.js';
+import { loadQuestions } from '../quiz/questions.js';
 import { createView } from '../render/view.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
 import { structureBlocks } from '../world/structures.js';
 import { WATER_INTERVAL_MS, WaterSim } from '../world/water.js';
 import { notices } from './notices.js';
+import { openQuiz } from './quiz.js';
 
 const tapDistance = 8;
 const tapTime = 300;
@@ -172,6 +175,19 @@ export function startTown(container, { profile, town, store }) {
 
   const listeners = new AbortController();
   const { signal } = listeners;
+  const questionsReady = loadQuestions(path => fetch(path).then(response => {
+    if (!response.ok) throw new Error(response.status);
+    return response.json();
+  })).catch(() => null);
+  let storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    // Quiz history stays in memory when storage is disabled.
+  }
+  const history = new QuizHistory(storage, profile.id);
+  let waitingForQuestions = false;
+
   const water = new WaterSim(world);
   const advanceCamera = bindCamera(canvas, screen, view, world.bounds, tap, signal);
   let lastTurns = savedTurns;
@@ -216,6 +232,48 @@ export function startTown(container, { profile, town, store }) {
     }
   }
 
+  function placementBlocked(message = 'あいている上の面をえらんでね') {
+    sfx.play('blocked');
+    notices.show(message, { kind: 'info' });
+  }
+
+  function placeBuilding({ kind, x, y, z, turns }, blockedMessage) {
+    const building = buildings.place(kind, x, y, z, turns);
+    if (!building) {
+      placementBlocked(blockedMessage);
+      return;
+    }
+    changed(buildingBlocks(building), 'in', 'place');
+    selectBuilding(building);
+  }
+
+  async function quizBeforeBuilding(action) {
+    if (waitingForQuestions) return;
+    const { kind, x, y, z, turns } = action;
+    if (!buildings.canPlace(kind, x, y, z, turns)) {
+      placementBlocked();
+      return;
+    }
+
+    waitingForQuestions = true;
+    const questions = await questionsReady;
+    waitingForQuestions = false;
+    if (signal.aborted || tool !== kind || selectedBuilding || screen.querySelector('dialog[open]')) return;
+    if (!questions) {
+      notices.show('もんだいを よみこめませんでした', { kind: 'warn' });
+      return;
+    }
+    if (!buildings.canPlace(kind, x, y, z, turns)) {
+      placementBlocked();
+      return;
+    }
+    openQuiz(screen, {
+      questions, level: profile.difficulty, history,
+      onSolved: () => placeBuilding(action, 'ここには たてられなくなったよ'),
+      onClose() {},
+    });
+  }
+
   function tap(x, y) {
     const action = decideAction({ tool, hit: view.pick(x, y), world, buildings,
       turnButtonOpen: Boolean(selectedBuilding), lastTurns });
@@ -239,18 +297,10 @@ export function startTown(container, { profile, town, store }) {
       case 'eraseFloor':
         changed([world.eraseFloor(action.x, action.z)], 'out', 'erase');
         break;
-      case 'placeBuilding': {
-        const { kind, x, y, z, turns } = action;
-        const building = buildings.place(kind, x, y, z, turns);
-        if (building) {
-          changed(buildingBlocks(building), 'in', 'place');
-          selectBuilding(building);
-        } else {
-          sfx.play('blocked');
-          notices.show('あいている上の面をえらんでね', { kind: 'info' });
-        }
+      case 'placeBuilding':
+        if (needsQuiz(action.kind)) void quizBeforeBuilding(action);
+        else placeBuilding(action);
         break;
-      }
       case 'eraseBuilding': {
         const building = buildings.list().find(entry => entry.id === action.id);
         if (buildings.remove(action.id)) changed(buildingBlocks(building), 'out', 'erase');

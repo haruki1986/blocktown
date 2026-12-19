@@ -24,6 +24,10 @@ export class Buildings {
     return [...this.#buildings.values()];
   }
 
+  canPlace(kind, x, y, z, turns) {
+    return this.#canPlace(structureBlocks(kind, x, y, z, turns));
+  }
+
   place(kind, x, y, z, turns) {
     const blocks = structureBlocks(kind, x, y, z, turns);
     if (!this.#canPlace(blocks)) return null;

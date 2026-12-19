@@ -2,6 +2,10 @@ import { BLOCKS, STACK_LIMIT, isKind } from '../world/blocks.js';
 
 const buildingTools = new Set(['house', 'tree', 'tower']);
 
+export function needsQuiz(kind) {
+  return kind === 'tower';
+}
+
 export function decideAction({ tool, hit, world, buildings, turnButtonOpen, lastTurns }) {
   if (turnButtonOpen) return { type: 'closeTurn' };
   if (!hit) return { type: 'none' };

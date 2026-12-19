@@ -1,3 +1,4 @@
+import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
 import { isKind } from '../world/blocks.js';
 import { Buildings } from '../world/buildings.js';
 import { WATER_RANGE } from '../world/water.js';
@@ -170,10 +171,12 @@ export class SaveStore {
   deleteProfile(id) {
     const profiles = this.listProfiles().filter(profile => profile.id !== id);
     if (!this.#writeProfiles(profiles)) return;
-    try {
-      this.#storage.removeItem(TOWN_KEY_PREFIX + id);
-    } catch {
-      // Keep the town if storage prevents its removal.
+    for (const prefix of [TOWN_KEY_PREFIX, QUIZ_KEY_PREFIX]) {
+      try {
+        this.#storage.removeItem(prefix + id);
+      } catch {
+        // Attempt to remove each item even if one removal fails.
+      }
     }
   }
 
