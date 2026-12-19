@@ -6,8 +6,8 @@ import { showHomeScreenHint } from './notices.js';
 const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 
 export function freshTown(seed = Date.now()) {
-  const { world, buildings } = createStartTown(seed);
-  return toTownSave(world, buildings, 0);
+  const { world, buildings, town } = createStartTown(seed);
+  return toTownSave(world, buildings, 0, town);
 }
 
 export function confirmChange(panel, message, actionLabel, onConfirm, onBack) {

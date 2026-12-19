@@ -43,7 +43,7 @@
       pointer-events: none;
     }
 
-    h1, #fps, #menu, #message:not(:empty) {
+    h1, #fps, #menu, .town-stats, #message:not(:empty) {
       margin: 0;
       background: #f5ffffed;
       border: 1px solid #faffff;
@@ -53,6 +53,17 @@
     h1 { padding: 7px 10px; font-size: clamp(.82rem, 3.5vw, 1rem); }
     .readout { display: grid; justify-items: end; gap: 5px; }
     #fps { padding: 4px 8px; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .town-stats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 2px 10px;
+      padding: 6px 8px;
+      font-size: .8rem;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+    }
+    .town-stats span { white-space: nowrap; }
     #menu { min-width: 56px; min-height: 56px; padding: 5px 8px; font-size: .74rem; font-weight: bold; pointer-events: auto; }
     #menu:disabled { cursor: default; }
 
@@ -114,6 +125,7 @@
     }
 
     #tools button {
+      position: relative;
       display: grid;
       place-content: center;
       justify-items: center;
@@ -131,6 +143,10 @@
 
     #tools button[aria-pressed="true"] { border-color: #24767d; background: #ffe694; }
     #tools button:active { background: #ffe694; }
+    #tools button[data-locked] { color: #314953; background: #c4d3d6; }
+    #tools button[data-locked] .icon { opacity: .55; }
+    .tool-lock { display: none; position: absolute; top: 2px; right: 2px; font-size: .75rem; }
+    [data-locked] .tool-lock { display: block; }
     .icon { font-size: 1.35rem; line-height: 1; }
     .grass-icon {
       width: 1em;
@@ -164,6 +180,81 @@
     #message[data-kind="warn"]:not(:empty) { color: #80391e; background: #fff0d3; }
     #turn { z-index: 1; }
     header, footer, #camera-tools { z-index: 2; }
+
+    .quest-controls { display: grid; justify-items: end; width: 100%; max-width: 100%; gap: 8px; }
+    .quest-controls #tools { justify-self: center; }
+    .quest-button, .quest-letter button, .quest-panel button {
+      min-width: 56px;
+      min-height: 56px;
+      padding: 6px 12px;
+      border: 2px solid #aac5c7;
+      border-radius: 12px;
+      background: #f5ffff;
+      font-weight: bold;
+      pointer-events: auto;
+    }
+    .quest-button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-color: #e8bf58;
+      background: #ffe694;
+      box-shadow: 0 3px 0 #163e4950;
+    }
+    #quest-count {
+      min-width: 1.55em;
+      padding: .15em;
+      border-radius: 1em;
+      background: #163e49;
+      color: #f5ffff;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .quest-letter {
+      position: relative;
+      width: min(100%, 380px);
+      max-height: 38vh;
+      overflow: auto;
+      padding: 12px;
+      border: 2px solid #e8bf58;
+      border-radius: 17px 17px 5px 17px;
+      background: #fffbee;
+      box-shadow: 0 4px 0 #163e4930;
+      pointer-events: auto;
+      font-size: .9rem;
+    }
+    .quest-letter:not([hidden]) { display: flex; align-items: flex-start; gap: 10px; }
+    #quest-letter-body { flex: 1; display: grid; gap: 6px; line-height: 1.45; }
+    #quest-letter-body p { margin: 0; }
+    .quest-sender { display: flex; align-items: center; gap: 8px; }
+    .quest-level-up { color: #764c0d; font-size: 1.25rem; }
+    .quest-panel {
+      width: min(calc(100% - 24px), 450px);
+      max-height: calc(100% - 24px);
+      padding: 14px;
+      border: 2px solid #aac5c7;
+      border-radius: 18px;
+      color: inherit;
+      background: #fffbee;
+    }
+    .quest-panel h2 { margin: 0; font-size: 1.25rem; }
+    .quest-panel-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #quest-entries { display: grid; gap: 8px; margin-top: 10px; }
+    .quest-panel .quest-entry { display: flex; align-items: center; gap: 10px; text-align: left; }
+    .quest-copy { display: grid; gap: 3px; font-size: .9rem; }
+    .quest-copy > span { font-weight: normal; }
+    .quest-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+    .quest-done { padding: 1px 8px; border-radius: 10px; background: #ffe694; color: #593905; }
+    .quest-face {
+      width: 27px;
+      height: 32px;
+      flex: 0 0 27px;
+      border: 1px solid #163e4950;
+      border-radius: 4px;
+      background: radial-gradient(circle at 35% 47%, #163e49 1px, transparent 1.5px),
+        radial-gradient(circle at 65% 47%, #163e49 1px, transparent 1.5px),
+        linear-gradient(var(--hair) 25%, #efbb8c 25% 66%, var(--shirt) 66%);
+    }
 
     .profile-screen {
       position: fixed;
@@ -289,6 +380,7 @@
     <header>
       <div class="player"><h1 id="player-name"></h1><button id="menu" type="button" disabled>メニュー</button></div>
       <div class="readout">
+        <div class="town-stats"><span id="town-level"></span><span id="town-population"></span></div>
         <span id="fps" hidden>– FPS</span>
       </div>
     </header>
@@ -300,16 +392,32 @@
     </div>
     <footer>
       <p id="message" role="status"></p>
-      <div id="tools" role="group" aria-label="どうぐ">
+      <div class="quest-controls">
+        <aside id="quest-letter" class="quest-letter" hidden>
+          <div id="quest-letter-body" role="status"></div>
+          <button id="quest-letter-close" type="button">とじる</button>
+        </aside>
+        <button id="quests-open" class="quest-button" type="button" aria-haspopup="dialog">いらい <span id="quest-count">0</span></button>
+        <div id="tools" role="group" aria-label="どうぐ">
         <button type="button" data-tool="grass" aria-pressed="true"><span class="icon grass-icon" aria-hidden="true"></span>草</button>
         <button type="button" data-tool="road" aria-pressed="false"><span class="icon" aria-hidden="true">🛣️</span>道</button>
         <button type="button" data-tool="water" aria-pressed="false"><span class="icon" aria-hidden="true">💧</span>水</button>
         <button type="button" data-tool="house" aria-pressed="false"><span class="icon" aria-hidden="true">🏠</span>家</button>
         <button type="button" data-tool="tree" aria-pressed="false"><span class="icon" aria-hidden="true">🌳</span>木</button>
-        <button type="button" data-tool="tower" aria-pressed="false"><span class="icon" aria-hidden="true">🏢</span>ビル</button>
+        <button type="button" data-tool="tower" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏢</span>ビル</button>
+        <button type="button" data-tool="shop" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏪</span>お店</button>
+        <button type="button" data-tool="park" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌳</span>公園</button>
         <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
+        </div>
       </div>
     </footer>
+    <dialog id="quest-list" class="quest-panel" aria-labelledby="quest-title">
+      <div class="quest-panel-top">
+        <h2 id="quest-title">いらい</h2>
+        <button id="quest-list-close" type="button">とじる</button>
+      </div>
+      <div id="quest-entries"></div>
+    </dialog>
   </template>
   <script type="module" src="./src/main.js"></script>
 </body>

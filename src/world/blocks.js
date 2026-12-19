@@ -12,6 +12,10 @@ export const BLOCKS = {
   leaves: { label: '葉', solid: true, placeable: false },
   tower: { label: 'ビル', solid: true, placeable: false },
   towerCap: { label: 'ビルの屋上', solid: true, placeable: false },
+  shopWall: { label: 'お店のかべ', solid: true, placeable: false },
+  awning: { label: 'お店ののき', solid: true, placeable: false },
+  parkGrass: { label: '公園の草', solid: true, placeable: false },
+  bench: { label: 'ベンチ', solid: true, placeable: false },
   rock: { label: '岩', solid: true, placeable: false },
   sand: { label: 'すな', solid: true, placeable: false },
 };

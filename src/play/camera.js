@@ -20,7 +20,7 @@ export function homePose({ x0, z0, x1, z1 }) {
     target: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
     yaw: Math.PI / 4,
     pitch: PITCH_SLANT,
-    distance: clamp(Math.hypot(x1 - x0 + 1, z1 - z0 + 1) * 1.25, DISTANCE_MIN, DISTANCE_MAX),
+    distance: Math.max(DISTANCE_MIN, Math.hypot(x1 - x0 + 1, z1 - z0 + 1) * 1.25),
   };
 }
 
@@ -34,8 +34,8 @@ export function panBy(pose, dxWorld, dzWorld, { x0, z0, x1, z1 }) {
   };
 }
 
-export function zoomBy(pose, scale) {
-  return { ...pose, distance: clamp(pose.distance * scale, DISTANCE_MIN, DISTANCE_MAX) };
+export function zoomBy(pose, scale, maxDistance = DISTANCE_MAX) {
+  return { ...pose, distance: clamp(pose.distance * scale, DISTANCE_MIN, maxDistance) };
 }
 
 export function rotateStep(pose, dir) {

@@ -1,4 +1,5 @@
 const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 
 // The mask uses north, east, south, west in order from the lowest bit.
 const layouts = [
@@ -29,6 +30,61 @@ function connects(world, x, y, z, direction, allowLower = true) {
   }
   return allowLower && world.get(nx, y - 1, nz)?.kind === 'road'
     && rampDirection(world, nx, y - 1, nz) === (direction + 2) % 4;
+}
+
+/** Returns the road cells at the ends of this road's markings. */
+export function roadNeighbors(world, x, y, z) {
+  if (world.get(x, y, z)?.kind !== 'road') return [];
+
+  const ramp = rampDirection(world, x, y, z);
+  const neighbors = [];
+  for (const [direction, [dx, dz]] of directions.entries()) {
+    const nx = x + dx;
+    const nz = z + dz;
+    if (direction === ramp) {
+      neighbors.push({ x: nx, y: y + 1, z: nz });
+    } else if (connects(world, x, y, z, direction, ramp === null)) {
+      const sameHeight = world.get(nx, y, nz)?.kind === 'road';
+      neighbors.push({ x: nx, y: sameHeight ? y : y - 1, z: nz });
+    }
+  }
+  return neighbors;
+}
+
+/** Returns the cell keys reachable from the starting road. */
+export function roadNetwork(world, start) {
+  const visited = new Set();
+  if (world.get(start.x, start.y, start.z)?.kind !== 'road') return visited;
+
+  const pending = [start];
+  visited.add(cellKey(start));
+  while (pending.length) {
+    const { x, y, z } = pending.pop();
+    for (const neighbor of roadNeighbors(world, x, y, z)) {
+      const key = cellKey(neighbor);
+      if (visited.has(key)) continue;
+      visited.add(key);
+      pending.push(neighbor);
+    }
+  }
+  return visited;
+}
+
+/** Returns roads along the sides of the building's lowest cells. */
+export function frontRoads(world, cells) {
+  const roads = new Map();
+  for (const { x, y, z } of cells) {
+    for (const [direction, [dx, dz]] of directions.entries()) {
+      const nx = x + dx;
+      const nz = z + dz;
+      const sameHeight = world.get(nx, y, nz)?.kind === 'road';
+      if (sameHeight || connects(world, x, y, z, direction)) {
+        const road = { x: nx, y: sameHeight ? y : y - 1, z: nz };
+        roads.set(cellKey(road), road);
+      }
+    }
+  }
+  return [...roads.values()];
 }
 
 /** Returns the road layout, clockwise quarter turns and ramp-local entries when uphill. */

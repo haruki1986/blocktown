@@ -1,12 +1,12 @@
 import { BLOCKS, STACK_LIMIT, isKind } from '../world/blocks.js';
 
-const buildingTools = new Set(['house', 'tree', 'tower']);
+const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park']);
 
 export function needsQuiz(kind) {
   return kind === 'tower';
 }
 
-export function decideAction({ tool, hit, world, buildings, turnButtonOpen, lastTurns }) {
+export function decideAction({ tool, hit, world, buildings, turnButtonOpen, lastTurns, unlocked }) {
   if (turnButtonOpen) return { type: 'closeTurn' };
   if (!hit) return { type: 'none' };
 
@@ -28,6 +28,7 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
     const building = buildings.at(x, y, z);
     if (building) return { type: 'showTurn', id: building.id };
     if (!onWater && ny !== 1) return { type: 'none' };
+    if (unlocked && !unlocked.has(tool)) return { type: 'locked', tool };
     return { type: 'placeBuilding', kind: tool, x, y: onWater ? y : y + 1, z, turns: lastTurns };
   }
 

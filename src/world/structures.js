@@ -2,7 +2,7 @@ const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const towerFloors = 5;
 
 /**
- * @param {'house'|'tree'|'tower'} kind
+ * @param {'house'|'tree'|'tower'|'shop'|'park'} kind
  * @param {number} x
  * @param {number} y
  * @param {number} z
@@ -51,9 +51,37 @@ export function structureBlocks(kind, x, y, z, turns) {
       }
       add(0, towerFloors, -1, 'towerCap');
       break;
+    case 'shop':
+      add(0, 0, 0, 'door');
+      for (const dx of [-1, 1]) add(dx, 0, 0, 'window');
+      for (const dx of [-1, 0, 1]) {
+        add(dx, 0, -1, 'shopWall');
+        add(dx, 1, -1, 'shopWall');
+        add(dx, 1, 0, 'awning');
+        add(dx, 2, -1, 'shopWall');
+        add(dx, 2, 0, 'shopWall');
+      }
+      break;
+    case 'park':
+      for (const dz of [-1, 0, 1]) {
+        for (const dx of [-1, 0, 1]) add(dx, 0, dz, 'parkGrass');
+      }
+      add(0, 1, 0, 'trunk');
+      add(0, 2, 0, 'leaves');
+      add(0, 3, 0, 'leaves');
+      for (const [dx, dz] of directions) add(dx, 2, dz, 'leaves');
+      add(1, 1, 1, 'bench');
+      break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);
   }
 
   return blocks;
+}
+
+/** Returns the cells on the building's lowest layer. */
+export function footprint({ kind, x, y, z, turns }) {
+  return structureBlocks(kind, x, y, z, turns)
+    .filter(block => block.y === y)
+    .map(({ x, y, z }) => ({ x, y, z }));
 }

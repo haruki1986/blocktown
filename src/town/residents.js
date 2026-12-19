@@ -1,0 +1,46 @@
+import { NAMES } from './names.js';
+
+export const LOOKS = { shirt: 6, hair: 4 };
+
+/** @typedef {{id: string, name: string, look: {shirt: number, hair: number}, home: string}} Resident */
+/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean}} Town */
+
+/** @returns {Town} */
+export function createTown(river = null) {
+  return { level: 1, cleared: [], open: [], residents: [], nextResidentId: 1, river, guideShown: false };
+}
+
+export function moveIn(town, building, rand = Math.random) {
+  if (building.kind !== 'house') return [];
+
+  const roll = limit => Math.floor(rand() * limit);
+  const count = 2 + roll(2);
+  const usedNames = new Set(town.residents.map(resident => resident.name));
+  const usedIds = new Set(town.residents.map(resident => resident.id));
+  const available = NAMES.filter(name => !usedNames.has(name));
+  const arrivals = [];
+  for (let i = 0; i < count; i++) {
+    const name = available.length ? available.splice(roll(available.length), 1)[0] : NAMES[roll(NAMES.length)];
+    while (usedIds.has('r' + town.nextResidentId)) town.nextResidentId++;
+    arrivals.push({
+      id: 'r' + town.nextResidentId++,
+      name,
+      look: { shirt: roll(LOOKS.shirt), hair: roll(LOOKS.hair) },
+      home: building.id,
+    });
+  }
+  town.residents.push(...arrivals);
+  return arrivals;
+}
+
+export function moveOut(town, buildingId) {
+  const leaving = town.residents.filter(resident => resident.home === buildingId);
+  if (leaving.length === 0) return leaving;
+
+  const ids = new Set(leaving.map(resident => resident.id));
+  town.residents = town.residents.filter(resident => !ids.has(resident.id));
+  for (const quest of town.open) {
+    if (ids.has(quest.residentId)) quest.residentId = null;
+  }
+  return leaving;
+}

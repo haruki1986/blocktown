@@ -11,6 +11,10 @@ const palettes = {
   trunk: ['#ae794d', '#99643e', '#c89157', '#d29e64'],
   leaves: ['#57c58a', '#43b178', '#75dba0', '#99e1a0'],
   tower: ['#a9b4ed', '#8c9add', '#c4cdf5', '#dce4fc'],
+  shopWall: ['#79ccc4', '#63b6b1', '#9be0d5', '#bcece1'],
+  awning: ['#d65a63', '#bb474f', '#ed777a', '#ffc0aa'],
+  parkGrass: ['#78bd55', '#5aa343', '#91cb62', '#b0dc79'],
+  bench: ['#a67352', '#805038', '#c58b60', '#ddb18a'],
   rock: ['#8b8177', '#72685e', '#a69b8e', '#b9afa2'],
   sand: ['#eac68a', '#d6ad6d', '#f3d69f', '#f9e3b5'],
 };
@@ -147,6 +151,10 @@ export function makeMaterials() {
     leaves: texture('leaves'),
     tower: [towerWindows, towerWindows, tower, tower, towerWindows, towerWindows],
     towerCap: tower,
+    shopWall: texture('shopWall'),
+    awning: texture('awning'),
+    parkGrass: texture('parkGrass'),
+    bench: texture('bench'),
     rock: [rockEdge, rockEdge, grass, rock, rockEdge, rockEdge],
     sand: texture('sand'),
   };

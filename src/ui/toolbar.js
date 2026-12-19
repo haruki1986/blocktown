@@ -1,13 +1,18 @@
 import { sfx } from '../audio/sfx.js';
 import { decideAction, needsQuiz } from '../play/actions.js';
-import { homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
+import { DISTANCE_MAX, homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
 import { QuizHistory } from '../quiz/history.js';
 import { loadQuestions } from '../quiz/questions.js';
 import { createView } from '../render/view.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
+import { claim, expandTown, LEVELS, questStates, refill, unlockedTools } from '../town/progress.js';
+import { moveIn, moveOut } from '../town/residents.js';
+import { nextCell, startCell } from '../town/walk.js';
+import { roadNeighbors, roadShape } from '../world/roads.js';
 import { structureBlocks } from '../world/structures.js';
 import { WATER_INTERVAL_MS, WaterSim } from '../world/water.js';
 import { notices } from './notices.js';
+import { bindQuests } from './quests.js';
 import { openQuiz } from './quiz.js';
 
 const tapDistance = 8;
@@ -15,11 +20,33 @@ const tapTime = 300;
 const transitionTime = 300;
 const halfwayPitch = (PITCH_TOP + PITCH_SLANT) / 2;
 const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const stepTime = 1000;
+const walkInterval = 100;
+const standOffsets = [[-0.24, -0.14], [0.24, -0.14], [0, 0.24]];
+const sameCell = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
 
-function bindCamera(canvas, container, view, bounds, onTap, signal) {
+async function fetchJson(path, signal) {
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error(response.status);
+  return response.json();
+}
+
+function validQuest({ id, level, text, goal, condition } = {}) {
+  if (!LEVELS[level] || typeof id !== 'string' || typeof text !== 'string'
+    || typeof goal !== 'string' || !condition) return false;
+  const { type, target, n, radius } = condition;
+  if (type === 'bridge') return true;
+  const count = Number.isInteger(n) && n > 0;
+  if (type === 'population') return count;
+  if (!unlockedTools(level).has(target) || target === 'erase') return false;
+  return type === 'connected' || (type === 'count' && count)
+    || (type === 'near' && count && Number.isInteger(radius) && radius > 0);
+}
+
+function bindCamera(canvas, container, view, getBounds, onTap, signal) {
   const pointers = new Map();
   const angleButton = container.querySelector('#camera-angle');
-  let pose = homePose(bounds);
+  let pose = homePose(getBounds());
   let transition;
   let candidate;
   view.setPose(pose);
@@ -41,8 +68,12 @@ function bindCamera(canvas, container, view, bounds, onTap, signal) {
   function followGround(anchor, screen) {
     const underPointer = view.groundAt(screen.x, screen.y);
     if (!anchor || !underPointer) return;
-    pose = panBy(pose, anchor.x - underPointer.x, anchor.z - underPointer.z, bounds);
+    pose = panBy(pose, anchor.x - underPointer.x, anchor.z - underPointer.z, getBounds());
     view.setPose(pose);
+  }
+
+  function zoom(scale) {
+    return zoomBy(pose, scale, Math.max(DISTANCE_MAX, homePose(getBounds()).distance));
   }
 
   function movePair(previous, next, other) {
@@ -56,7 +87,7 @@ function bindCamera(canvas, container, view, bounds, onTap, signal) {
     const newGap = Math.hypot(newX, newY);
     if (oldGap >= 2 && newGap >= 2) {
       const turn = Math.atan2(newY, newX) - Math.atan2(oldY, oldX);
-      pose = rotateBy(zoomBy(pose, oldGap / newGap), Math.atan2(Math.sin(turn), Math.cos(turn)));
+      pose = rotateBy(zoom(oldGap / newGap), Math.atan2(Math.sin(turn), Math.cos(turn)));
       view.setPose(pose);
     }
     followGround(anchor, midpoint(next, other));
@@ -118,7 +149,7 @@ function bindCamera(canvas, container, view, bounds, onTap, signal) {
     event.preventDefault();
     interruptTransition();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
-    pose = zoomBy(pose, Math.exp(event.deltaY * unit * 0.0015));
+    pose = zoom(Math.exp(event.deltaY * unit * 0.0015));
     view.setPose(pose);
   }, { passive: false, signal });
 
@@ -126,15 +157,20 @@ function bindCamera(canvas, container, view, bounds, onTap, signal) {
     button.addEventListener('click', () => moveTo(rotateStep(transition?.to ?? pose, Number(button.dataset.rotate))), { signal });
   }
   angleButton.addEventListener('click', () => moveTo(togglePitch(transition?.to ?? pose)), { signal });
-  container.querySelector('#camera-home').addEventListener('click', () => moveTo(homePose(bounds)), { signal });
+  container.querySelector('#camera-home').addEventListener('click', () => moveTo(homePose(getBounds())), { signal });
 
-  return now => {
-    if (!transition) return;
-    const { from, to, start } = transition;
-    const t = Math.min(1, Math.max(0, (now - start) / transitionTime));
-    pose = lerpPose(from, to, t * t * (3 - 2 * t));
-    view.setPose(pose);
-    if (t === 1) transition = undefined;
+  return {
+    focus({ x, z }) {
+      moveTo({ ...pose, target: { x, z }, distance: Math.min(pose.distance, 12) });
+    },
+    advance(now) {
+      if (!transition) return;
+      const { from, to, start } = transition;
+      const t = Math.min(1, Math.max(0, (now - start) / transitionTime));
+      pose = lerpPose(from, to, t * t * (3 - 2 * t));
+      view.setPose(pose);
+      if (t === 1) transition = undefined;
+    },
   };
 }
 
@@ -154,9 +190,9 @@ export function startTown(container, { profile, town, store }) {
   const showFps = new URLSearchParams(window.location.search).has('fps');
   fps.hidden = !showFps;
 
-  const { world, buildings, lastTurns: savedTurns } = fromTownSave(town);
+  const { world, buildings, lastTurns: savedTurns, town: townState } = fromTownSave(town);
   const renderWorld = {
-    bounds: world.bounds,
+    get bounds() { return world.bounds; },
     get: (x, y, z) => world.get(x, y, z),
     all: () => {
       const turns = new Map(buildings.list().map(building => [building.id, building.turns]));
@@ -175,10 +211,7 @@ export function startTown(container, { profile, town, store }) {
 
   const listeners = new AbortController();
   const { signal } = listeners;
-  const questionsReady = loadQuestions(path => fetch(path).then(response => {
-    if (!response.ok) throw new Error(response.status);
-    return response.json();
-  })).catch(() => null);
+  const questionsReady = loadQuestions(path => fetchJson(path, signal)).catch(() => null);
   let storage;
   try {
     storage = window.localStorage;
@@ -189,15 +222,183 @@ export function startTown(container, { profile, town, store }) {
   let waitingForQuestions = false;
 
   const water = new WaterSim(world);
-  const advanceCamera = bindCamera(canvas, screen, view, world.bounds, tap, signal);
+  const camera = bindCamera(canvas, screen, view, () => world.bounds, tap, signal);
   let lastTurns = savedTurns;
   let tool = 'grass';
+  let unlocked = unlockedTools(townState.level);
   let selectedBuilding;
   let turnAnchor;
   let shake;
   let frame;
   let frameCount = 0;
   let sampleTime = performance.now();
+  const toolButtons = screen.querySelectorAll('[data-tool]');
+  const unlockLevels = new Map(Object.entries(LEVELS).flatMap(([level, { unlock = [] }]) =>
+    unlock.map(kind => [kind, level])));
+  const walkers = new Map();
+  let walkVersion;
+  let loadingQuests = true;
+  let quests = [];
+  let questById = new Map();
+  let questEntries = [];
+  let questVersion;
+  const judged = new Map();
+  const questsUI = bindQuests(screen, {
+    signal, getState: getQuestState, onShowResident: focusResident, onClaim: claimQuest,
+  });
+
+  function getQuestState() {
+    const { level, cleared, residents } = townState;
+    const completed = cleared.filter(id => questById.get(id)?.level === level).length;
+    return {
+      level,
+      remaining: LEVELS[level] ? LEVELS[level].need - completed : null,
+      population: residents.length,
+      entries: questEntries,
+      loading: loadingQuests,
+    };
+  }
+
+  function refreshQuests() {
+    if (questVersion !== world.version) {
+      questVersion = world.version;
+      judged.clear();
+    }
+    const needsJudgment = townState.open.filter(entry => questById.has(entry.questId)
+      && judged.get(entry.questId)?.residentId !== entry.residentId);
+    // A newly opened request gets a first judgment in the current version too.
+    if (needsJudgment.length) {
+      const states = questStates({ ...townState, open: needsJudgment }, quests, { world, buildings });
+      for (const state of states) judged.set(state.questId, { ...state, version: questVersion });
+    }
+    const residents = new Map(townState.residents.map(resident => [resident.id, resident]));
+    questEntries = townState.open.filter(entry => judged.has(entry.questId)).map(({ questId }) => {
+      const state = judged.get(questId);
+      return { ...state, quest: questById.get(questId), resident: residents.get(state.residentId) };
+    });
+    for (const walker of walkers.values()) walker.mark = null;
+    for (const { residentId, done } of questEntries) {
+      const walker = walkers.get(residentId);
+      if (walker) walker.mark = done ? '★' : '!';
+    }
+    questsUI.update();
+  }
+
+  function save() {
+    if (!store.saveTown(profile.id, toTownSave(world, buildings, lastTurns, townState)).ok) {
+      notices.show('ほぞんできません。バックアップをとってね', { kind: 'warn' });
+    }
+  }
+
+  function updateTools() {
+    for (const button of toolButtons) {
+      button.toggleAttribute('data-locked', !unlocked.has(button.dataset.tool));
+    }
+  }
+
+  function claimQuest(questId) {
+    const events = claim(townState, quests, questId, { world, buildings, questState: judged.get(questId) });
+    if (!events.length) return events;
+    const levelUp = events.find(event => event.type === 'levelUp');
+    if (levelUp) {
+      unlocked = unlockedTools(townState.level);
+      updateTools();
+      if (levelUp.expand) {
+        expandTown(world, townState.river, levelUp.expand);
+        water.wake();
+        view.sync();
+        syncWalkers(performance.now());
+      }
+    }
+    refreshQuests();
+    save();
+    sfx.play(levelUp ? 'levelUp' : 'claim');
+    return events;
+  }
+
+  function onRoad({ x, y, z }) {
+    return world.get(x, y, z)?.kind === 'road';
+  }
+
+  function standPoint(cell, offset) {
+    const { x, y, z } = cell;
+    let surface = Math.max(0, world.topY(x, z));
+    if (onRoad(cell)) {
+      const { shape, entries } = roadShape(world, x, y, z);
+      surface = y - 0.8;
+      if (shape === 'ramp' && !(entries & 0b1010)) surface += 0.5;
+    }
+    return { x: x + offset[0], y: surface, z: z + offset[1] };
+  }
+
+  function resetWalker(walker, now) {
+    const cell = startCell(world, walker.home);
+    walker.cell = walker.destination = cell;
+    walker.onRoad = onRoad(cell);
+    walker.from = walker.to = standPoint(cell, walker.offset);
+    walker.stepStart = now - stepTime + walker.delay;
+  }
+
+  function syncWalkers(now) {
+    if (walkVersion === world.version) return;
+    walkVersion = world.version;
+    const homes = new Map(buildings.list().map(home => [home.id, home]));
+    const occupancy = new Map();
+    const present = new Set();
+    for (const resident of townState.residents) {
+      const home = homes.get(resident.home);
+      if (!home) continue;
+      present.add(resident.id);
+      const index = occupancy.get(home.id) ?? 0;
+      occupancy.set(home.id, index + 1);
+      const walker = walkers.get(resident.id);
+      if (!walker) {
+        const person = {
+          id: resident.id, look: resident.look, home, turns: home.turns,
+          offset: standOffsets[index % standOffsets.length], delay: (index % 3) * 250, mark: null,
+        };
+        resetWalker(person, now);
+        walkers.set(resident.id, person);
+      } else if (walker.turns !== home.turns || !walker.onRoad || !onRoad(walker.cell)
+        || (!sameCell(walker.cell, walker.destination)
+          && !roadNeighbors(world, walker.cell.x, walker.cell.y, walker.cell.z)
+            .some(cell => sameCell(cell, walker.destination)))) {
+        walker.turns = home.turns;
+        resetWalker(walker, now);
+      } else {
+        walker.from = standPoint(walker.cell, walker.offset);
+        walker.to = standPoint(walker.destination, walker.offset);
+      }
+    }
+    for (const id of walkers.keys()) {
+      if (!present.has(id)) walkers.delete(id);
+    }
+  }
+
+  function walk(now) {
+    for (const walker of walkers.values()) {
+      if (!walker.onRoad || now - walker.stepStart < stepTime) continue;
+      walker.cell = walker.destination;
+      walker.destination = nextCell(world, walker.cell, walker.home);
+      walker.from = walker.to;
+      walker.to = sameCell(walker.cell, walker.destination) ? walker.from : standPoint(walker.destination, walker.offset);
+      walker.stepStart = now;
+    }
+  }
+
+  function focusResident(id) {
+    const walker = walkers.get(id);
+    if (!walker) return;
+    const t = Math.min(1, Math.max(0, (performance.now() - walker.stepStart) / stepTime));
+    camera.focus({
+      x: walker.from.x + (walker.to.x - walker.from.x) * t,
+      z: walker.from.z + (walker.to.z - walker.from.z) * t,
+    });
+  }
+
+  function showLock(kind) {
+    placementBlocked(`レベル${unlockLevels.get(kind)}で つかえるよ`);
+  }
 
   function selectBuilding(building) {
     shake?.cancel();
@@ -226,10 +427,10 @@ export function startTown(container, { profile, town, store }) {
   function changed(blocks, direction, sound) {
     water.wake();
     view.pop(blocks, direction);
+    syncWalkers(performance.now());
+    refreshQuests();
     sfx.play(sound);
-    if (!store.saveTown(profile.id, toTownSave(world, buildings, lastTurns)).ok) {
-      notices.show('ほぞんできません。バックアップをとってね', { kind: 'warn' });
-    }
+    save();
   }
 
   function placementBlocked(message = 'あいている上の面をえらんでね') {
@@ -242,6 +443,10 @@ export function startTown(container, { profile, town, store }) {
     if (!building) {
       placementBlocked(blockedMessage);
       return;
+    }
+    if (kind === 'house') {
+      moveIn(townState, building);
+      refill(townState, quests);
     }
     changed(buildingBlocks(building), 'in', 'place');
     selectBuilding(building);
@@ -275,8 +480,14 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function tap(x, y) {
+    const residentId = view.pickResident(x, y);
+    if (residentId && questsUI.showResident(residentId)) {
+      selectBuilding();
+      return;
+    }
+    questsUI.closeLetter();
     const action = decideAction({ tool, hit: view.pick(x, y), world, buildings,
-      turnButtonOpen: Boolean(selectedBuilding), lastTurns });
+      turnButtonOpen: Boolean(selectedBuilding), lastTurns, unlocked });
     switch (action.type) {
       case 'closeTurn':
         selectBuilding();
@@ -301,9 +512,20 @@ export function startTown(container, { profile, town, store }) {
         if (needsQuiz(action.kind)) void quizBeforeBuilding(action);
         else placeBuilding(action);
         break;
+      case 'locked':
+        showLock(action.tool);
+        break;
       case 'eraseBuilding': {
         const building = buildings.list().find(entry => entry.id === action.id);
-        if (buildings.remove(action.id)) changed(buildingBlocks(building), 'out', 'erase');
+        if (!buildings.remove(action.id)) break;
+        if (building.kind === 'house') {
+          const leaving = moveOut(townState, building.id);
+          if (leaving.length) {
+            notices.show(`${leaving.map(resident => `${resident.name}さん`).join('、')}が ひっこしました`);
+          }
+          refill(townState, quests);
+        }
+        changed(buildingBlocks(building), 'out', 'erase');
         break;
       }
     }
@@ -325,21 +547,68 @@ export function startTown(container, { profile, town, store }) {
     selectBuilding(selectedBuilding);
   }, { signal });
 
-  const toolButtons = screen.querySelectorAll('[data-tool]');
   for (const button of toolButtons) {
     button.addEventListener('click', () => {
+      if (!unlocked.has(button.dataset.tool)) {
+        showLock(button.dataset.tool);
+        return;
+      }
+      questsUI.closeLetter();
       if (tool !== button.dataset.tool) selectBuilding();
       tool = button.dataset.tool;
       for (const other of toolButtons) other.setAttribute('aria-pressed', other === button);
     }, { signal });
   }
 
+  syncWalkers(performance.now());
+  refreshQuests();
+  updateTools();
+  if (!townState.guideShown) {
+    questsUI.showGuide();
+    townState.guideShown = true;
+    save();
+  }
+
+  async function openQuests() {
+    let loaded;
+    try {
+      loaded = await fetchJson('src/town/quests.json', signal);
+      if (!Array.isArray(loaded) || !loaded.length || !loaded.every(entry => entry && validQuest(entry))) {
+        throw new TypeError('Invalid quest data');
+      }
+    } catch {
+      if (signal.aborted) return;
+      loadingQuests = false;
+      questsUI.update();
+      notices.show('いらいを よみこめませんでした', { kind: 'warn' });
+      return;
+    }
+    if (signal.aborted) return;
+    loadingQuests = false;
+    quests = loaded;
+    questById = new Map(quests.map(quest => [quest.id, quest]));
+    townState.open = townState.open.filter(entry => questById.get(entry.questId)?.level === townState.level);
+    refill(townState, quests);
+    refreshQuests();
+    save();
+  }
+  void openQuests();
+
   const waterTimer = setInterval(() => {
-    if (water.busy) view.sync(water.step().changed);
+    if (!water.busy) return;
+    const { changed: blocks } = water.step();
+    if (!blocks.length) return;
+    view.sync(blocks);
+    syncWalkers(performance.now());
+    refreshQuests();
   }, WATER_INTERVAL_MS);
+  const walkTimer = setInterval(() => walk(performance.now()), walkInterval);
 
   function render(now) {
-    advanceCamera(now);
+    camera.advance(now);
+    const people = [...walkers.values()];
+    for (const walker of people) walker.t = Math.min(1, Math.max(0, (now - walker.stepStart) / stepTime));
+    view.setPeople(people);
     view.render(now);
     updateTurnButton();
     if (showFps) {
@@ -356,10 +625,11 @@ export function startTown(container, { profile, town, store }) {
   frame = requestAnimationFrame(render);
 
   return {
-    getTown: () => toTownSave(world, buildings, lastTurns),
+    getTown: () => toTownSave(world, buildings, lastTurns, townState),
     stop() {
       listeners.abort();
       clearInterval(waterTimer);
+      clearInterval(walkTimer);
       cancelAnimationFrame(frame);
       shake?.cancel();
       view.dispose();

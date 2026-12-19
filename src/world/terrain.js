@@ -1,18 +1,20 @@
+import { createTown, moveIn } from '../town/residents.js';
 import { Buildings } from './buildings.js';
 import { WATER_RANGE } from './water.js';
 import { World } from './world.js';
 
-function seededRoll(seed) {
+function seededRandom(seed) {
   let state = seed >>> 0;
-  return limit => {
+  return () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return Math.floor(state / 0x100000000 * limit);
+    return state / 0x100000000;
   };
 }
 
 /** @param {number} seed */
 export function createStartTown(seed) {
-  const roll = seededRoll(seed);
+  const rand = seededRandom(seed);
+  const roll = limit => Math.floor(rand() * limit);
   const world = new World({ x0: 0, z0: 0, x1: 31, z1: 31 });
   const buildings = new Buildings(world);
   const riverX = 14 + roll(3);
@@ -55,7 +57,9 @@ export function createStartTown(seed) {
     const [{ x, z }] = forestSites.splice(roll(forestSites.length), 1);
     buildings.place('tree', x, 1, z, roll(4));
   }
-  buildings.place('house', 11, 1, 6 + roll(20), roll(4));
+  const house = buildings.place('house', 11, 1, 6 + roll(20), roll(4));
+  const town = createTown({ x0: riverX, x1: riverX + riverWidth - 1 });
+  moveIn(town, house, rand);
 
-  return { world, buildings };
+  return { world, buildings, town };
 }

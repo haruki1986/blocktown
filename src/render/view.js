@@ -4,6 +4,7 @@ import { MAX_HEIGHT } from '../world/blocks.js';
 import { roadShape } from '../world/roads.js';
 import { WATER_RANGE } from '../world/water.js';
 import { makeMaterials } from './textures.js';
+import { createPeople } from './people.js';
 
 const animationTime = 150;
 const baseFov = 52;
@@ -45,6 +46,8 @@ export function createView(canvas, world) {
   const pointer = new THREE.Vector2();
   const point = new THREE.Vector3();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const people = createPeople(scene, camera);
+  let target;
   let width = 0;
   let height = 0;
   let pixelRatio = 0;
@@ -73,6 +76,7 @@ export function createView(canvas, world) {
   }
 
   function setPose(pose) {
+    target = pose.target;
     const { x, y, z } = cameraPosition(pose);
     camera.position.set(x, y, z);
     camera.lookAt(pose.target.x, 0, pose.target.z);
@@ -199,11 +203,27 @@ export function createView(canvas, world) {
     return true;
   }
 
+  function blockHits() {
+    const meshes = [...batches.values()].map(batch => batch.mesh);
+    return raycaster.intersectObjects(meshes, false);
+  }
+
+  function hitEntry(hit) {
+    return batches.get(hit.object.userData.materialKey).entries[hit.instanceId];
+  }
+
+  function pickResident(screenX, screenY) {
+    if (!setRay(screenX, screenY)) return null;
+    const resident = people.pick(raycaster);
+    if (!resident) return null;
+    const block = blockHits().find(hit => !hitEntry(hit).ghost);
+    return !block || resident.distance < block.distance ? resident.id : null;
+  }
+
   function pick(screenX, screenY) {
     if (!setRay(screenX, screenY)) return null;
-    const meshes = [...batches.values()].map(batch => batch.mesh);
-    for (const hit of raycaster.intersectObjects(meshes, false)) {
-      const entry = batches.get(hit.object.userData.materialKey).entries[hit.instanceId];
+    for (const hit of blockHits()) {
+      const entry = hitEntry(hit);
       if (entry.ghost) continue;
       const { x, y, z } = entry.block;
       // A slope is the top of its cell for placement, even though its normal is diagonal.
@@ -234,6 +254,7 @@ export function createView(canvas, world) {
   }
 
   function dispose() {
+    people.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
     for (const material of new Set(Object.values(materials).flat())) {
       material.map?.dispose();
@@ -247,5 +268,8 @@ export function createView(canvas, world) {
 
   resize();
   sync();
-  return { sync, pick, groundAt, setPose, project, pop, render, dispose };
+  return {
+    sync, pick, pickResident, groundAt, setPose, project, pop, render, dispose,
+    setPeople: residents => people.set(residents, target),
+  };
 }

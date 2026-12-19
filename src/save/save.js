@@ -1,18 +1,20 @@
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
+import { createTown, LOOKS, moveIn } from '../town/residents.js';
 import { isKind } from '../world/blocks.js';
 import { Buildings } from '../world/buildings.js';
 import { WATER_RANGE } from '../world/water.js';
 import { World } from '../world/world.js';
 
 /** @typedef {{id: string, name: string, age: number, difficulty: 'easy'|'normal'|'hard', createdAt: number, lastPlayedAt: number, lastBackupAt: number|null, playCount?: number}} Profile */
-/** @typedef {{version: 1, bounds: {x0: number, z0: number, x1: number, z1: number}, blocks: import('../world/world.js').Block[], buildings: import('../world/buildings.js').Building[], lastTurns: number}} TownSave */
+/** @typedef {import('../town/residents.js').Town} Town */
+/** @typedef {{version: 2, bounds: {x0: number, z0: number, x1: number, z1: number}, blocks: import('../world/world.js').Block[], buildings: import('../world/buildings.js').Building[], lastTurns: number} & Town} TownSave */
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const PROFILES_KEY = 'blocktown:profiles';
 const TOWN_KEY_PREFIX = 'blocktown:town:';
 const PROFILE_LIMIT = 3;
 const difficulties = new Set(['easy', 'normal', 'hard']);
-const buildingKinds = new Set(['house', 'tree', 'tower']);
+const buildingKinds = new Set(['house', 'tree', 'tower', 'shop', 'park']);
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -49,9 +51,46 @@ function validWater(water) {
     && water.level <= WATER_RANGE + 1 && typeof water.source === 'boolean';
 }
 
+function isId(value) {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function validResident(resident) {
+  if (!isRecord(resident) || !isId(resident.id) || !isId(resident.name) || !isId(resident.home)
+    || !isRecord(resident.look)) return false;
+  const { shirt, hair } = resident.look;
+  return Number.isInteger(shirt) && shirt >= 0 && shirt < LOOKS.shirt
+    && Number.isInteger(hair) && hair >= 0 && hair < LOOKS.hair;
+}
+
+function validTown({ level, cleared, open, residents, nextResidentId, river, guideShown, bounds }) {
+  return Number.isSafeInteger(level) && level >= 1
+    && Array.isArray(cleared) && cleared.every(isId)
+    && Array.isArray(open) && open.every(quest => isRecord(quest) && isId(quest.questId)
+      && (quest.residentId === null || isId(quest.residentId)))
+    && Array.isArray(residents) && residents.every(validResident)
+    && new Set(residents.map(resident => resident.id)).size === residents.length
+    && Number.isSafeInteger(nextResidentId) && nextResidentId >= 1
+    && (river === null || (isRecord(river) && Number.isSafeInteger(river.x0)
+      && Number.isSafeInteger(river.x1) && bounds.x0 <= river.x0
+      && river.x0 <= river.x1 && river.x1 <= bounds.x1))
+    && typeof guideShown === 'boolean';
+}
+
+function inferRiver(blocks) {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (const { x, y, kind, water } of blocks) {
+    if (y !== 0 || kind === 'ground' || (kind === 'water' && !water?.source)) continue;
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+  }
+  return x0 <= x1 ? { x0, x1 } : null;
+}
+
 /** @param {unknown} data @returns {TownSave|null} */
 export function migrate(data) {
-  if (!isRecord(data) || data.version !== SAVE_VERSION || !validBounds(data.bounds)
+  if (!isRecord(data) || (data.version !== 1 && data.version !== SAVE_VERSION) || !validBounds(data.bounds)
     || !Array.isArray(data.blocks) || !Array.isArray(data.buildings) || !isTurns(data.lastTurns)) {
     return null;
   }
@@ -75,7 +114,21 @@ export function migrate(data) {
     cells.add(cell);
   }
 
-  return data;
+  const houses = data.buildings.filter(building => building.kind === 'house');
+  if (data.version === 1) {
+    const town = createTown(inferRiver(data.blocks));
+    for (const house of houses) moveIn(town, house);
+    return { ...data, ...town, version: SAVE_VERSION };
+  }
+  if (!validTown(data)) return null;
+
+  const houseIds = new Set(houses.map(house => house.id));
+  const residents = data.residents.filter(resident => houseIds.has(resident.home));
+  const residentIds = new Set(residents.map(resident => resident.id));
+  const open = data.open.map(quest => residentIds.has(quest.residentId)
+    ? quest
+    : { ...quest, residentId: null });
+  return { ...data, residents, open };
 }
 
 /** @internal */
@@ -91,14 +144,28 @@ function copyBlock(block) {
   return block.water ? { ...block, water: { ...block.water } } : { ...block };
 }
 
-/** @param {World} world @param {Buildings} buildings @param {number} lastTurns @returns {TownSave} */
-export function toTownSave(world, buildings, lastTurns) {
+/** @param {Town} town @returns {Town} */
+function copyTown({ level, cleared, open, residents, nextResidentId, river, guideShown }) {
+  return {
+    level,
+    cleared: [...cleared],
+    open: open.map(quest => ({ ...quest })),
+    residents: residents.map(resident => ({ ...resident, look: { ...resident.look } })),
+    nextResidentId,
+    river: river && { ...river },
+    guideShown,
+  };
+}
+
+/** @param {World} world @param {Buildings} buildings @param {number} lastTurns @param {Town} town @returns {TownSave} */
+export function toTownSave(world, buildings, lastTurns, town) {
   return {
     version: SAVE_VERSION,
     bounds: { ...world.bounds },
     blocks: world.all().map(copyBlock),
     buildings: buildings.list().map(building => ({ ...building })),
     lastTurns,
+    ...copyTown(town),
   };
 }
 
@@ -108,7 +175,7 @@ export function fromTownSave(save) {
   for (const block of save.blocks) world.set(copyBlock(block));
   const buildings = new Buildings(world);
   buildings.load(save.buildings);
-  return { world, buildings, lastTurns: save.lastTurns };
+  return { world, buildings, lastTurns: save.lastTurns, town: copyTown(save) };
 }
 
 export class SaveStore {

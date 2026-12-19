@@ -3,6 +3,8 @@ const notes = {
   erase: [440, 195],
   turn: [610, 880],
   blocked: [250, 165],
+  claim: [620, 930],
+  levelUp: [520, 1320],
 };
 let audio;
 
