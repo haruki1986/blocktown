@@ -1,0 +1,12 @@
+{
+  "sawmill": { "name": "{製材所|せいざいじょ}", "level": 1, "cost": { "money": 20 }, "near": { "kind": "tree", "radius": 3 }, "produce": { "wood": 2 } },
+  "quarry": { "name": "石切り場", "level": 2, "cost": { "money": 30 }, "near": { "kind": "rock", "radius": 3 }, "produce": { "stone": 2 } },
+  "claypit": { "name": "ねん土ほり場", "level": 2, "cost": { "money": 30 }, "near": { "kind": "water", "radius": 3 }, "produce": { "clay": 2 } },
+  "kiln": { "name": "かまど", "level": 2, "cost": { "money": 40, "stone": 5 }, "station": true },
+  "shop": { "name": "お店", "level": 2, "cost": { "money": 30, "wood": 5, "brick": 3 } },
+  "sandpit": { "name": "{砂|すな}ほり場", "level": 3, "cost": { "money": 30 }, "near": { "kind": "sand", "radius": 3 }, "produce": { "sand": 2 } },
+  "workbench": { "name": "作業台", "level": 3, "cost": { "money": 20, "wood": 5 }, "station": true },
+  "park": { "name": "公園", "level": 3, "cost": { "money": 20, "wood": 3, "stone": 5 } },
+  "tower": { "name": "ビル", "level": 4, "cost": { "money": 60, "stone": 8, "glass": 4, "window": 2 } },
+  "school": { "name": "学校", "level": 4, "cost": { "money": 80, "wood": 10, "brick": 8, "window": 4 } }
+}

@@ -1,8 +1,13 @@
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const towerFloors = 5;
+export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
+  ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school']
+));
+
+/** @typedef {'house'|'tree'|'tower'|'shop'|'park'|typeof NEW_BUILDING_KINDS[number]} BuildingKind */
 
 /**
- * @param {'house'|'tree'|'tower'|'shop'|'park'} kind
+ * @param {BuildingKind} kind
  * @param {number} x
  * @param {number} y
  * @param {number} z
@@ -71,6 +76,50 @@ export function structureBlocks(kind, x, y, z, turns) {
       add(0, 3, 0, 'leaves');
       for (const [dx, dz] of directions) add(dx, 2, dz, 'leaves');
       add(1, 1, 1, 'bench');
+      break;
+    case 'sawmill':
+      add(0, 0, 0, 'millDeck');
+      add(1, 0, 0, 'logStack');
+      for (const dx of [0, 1]) {
+        add(dx, 0, -1, 'millWall');
+        add(dx, 1, -1, 'millRoof');
+      }
+      break;
+    case 'quarry':
+      for (const dz of [0, -1]) {
+        for (const dx of [0, 1]) add(dx, 0, dz, 'quarryBase');
+      }
+      add(1, 1, -1, 'cranePost');
+      add(1, 2, -1, 'craneArm');
+      break;
+    case 'claypit':
+      add(0, 0, 0, 'clayRim');
+      add(1, 0, 0, 'clayBasin');
+      add(0, 0, -1, 'clayRim');
+      add(1, 0, -1, 'clayRim');
+      break;
+    case 'sandpit':
+      add(0, 0, 0, 'sandBed');
+      add(1, 0, 0, 'sandBed');
+      add(0, 0, -1, 'sandBed');
+      add(1, 0, -1, 'sandPile');
+      break;
+    case 'kiln':
+      add(0, 0, 0, 'kilnBrick');
+      add(0, 1, 0, 'kilnFlue');
+      break;
+    case 'workbench':
+      add(0, 0, 0, 'workTable');
+      break;
+    case 'school':
+      for (const dz of [0, -1, -2]) {
+        for (const dx of [-1, 0, 1, 2]) {
+          const entrance = dz === 0 && dx === 0;
+          add(dx, 0, dz, entrance ? 'schoolDoor' : 'schoolWall');
+          add(dx, 1, dz, entrance ? 'schoolClock' : 'schoolWindow');
+          if (dz === -1) add(dx, 2, dz, 'schoolRoof');
+        }
+      }
       break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);

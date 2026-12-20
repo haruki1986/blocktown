@@ -50,8 +50,8 @@ function countNear(home, candidates, radius) {
     Math.max(Math.abs(cell.x - origin.x), Math.abs(cell.z - origin.z)) <= radius))).length;
 }
 
-export function evaluate(condition, { world, buildings, town, resident }) {
-  const { type, target, n, radius } = condition;
+export function evaluate(condition, { world, buildings, town, resident, working }) {
+  const { type, target, n, radius, item } = condition;
   switch (type) {
     case 'count': {
       const items = blockTargets.has(target) ? world.all() : buildings.list();
@@ -59,6 +59,16 @@ export function evaluate(condition, { world, buildings, town, resident }) {
     }
     case 'population':
       return result(town.residents.length, n);
+    case 'have':
+      return result(Object.hasOwn(town.items ?? {}, item) ? town.items[item] : 0, n);
+    case 'made':
+      return result(Object.hasOwn(town.made ?? {}, item) ? town.made[item] : 0, n);
+    case 'working': {
+      const current = working
+        ? buildings.list().filter(building => building.kind === target && working.has(building.id)).length
+        : 0;
+      return result(current, n);
+    }
     case 'bridge':
       return result(Number(bridge(world, town.river)), 1);
     case 'connected':

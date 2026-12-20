@@ -1,20 +1,23 @@
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
-import { createTown, LOOKS, moveIn } from '../town/residents.js';
+import { LOOKS } from '../town/residents.js';
 import { isKind } from '../world/blocks.js';
 import { Buildings } from '../world/buildings.js';
+import { NEW_BUILDING_KINDS } from '../world/structures.js';
 import { WATER_RANGE } from '../world/water.js';
 import { World } from '../world/world.js';
 
 /** @typedef {{id: string, name: string, age: number, difficulty: 'easy'|'normal'|'hard', createdAt: number, lastPlayedAt: number, lastBackupAt: number|null, playCount?: number}} Profile */
 /** @typedef {import('../town/residents.js').Town} Town */
-/** @typedef {{version: 2, bounds: {x0: number, z0: number, x1: number, z1: number}, blocks: import('../world/world.js').Block[], buildings: import('../world/buildings.js').Building[], lastTurns: number} & Town} TownSave */
+/** @typedef {{version: 3, bounds: {x0: number, z0: number, x1: number, z1: number}, blocks: import('../world/world.js').Block[], buildings: import('../world/buildings.js').Building[], lastTurns: number} & Town} TownSave */
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+export const PROFILE_LIMIT = 6;
 const PROFILES_KEY = 'blocktown:profiles';
 const TOWN_KEY_PREFIX = 'blocktown:town:';
-const PROFILE_LIMIT = 3;
+const OLD_TOWN_KEY_PREFIX = 'blocktown:oldtown:';
 const difficulties = new Set(['easy', 'normal', 'hard']);
-const buildingKinds = new Set(['house', 'tree', 'tower', 'shop', 'park']);
+const legacyBuildingKinds = new Set(['house', 'tree', 'tower', 'shop', 'park']);
+const buildingKinds = new Set([...legacyBuildingKinds, ...NEW_BUILDING_KINDS]);
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -77,30 +80,32 @@ function validTown({ level, cleared, open, residents, nextResidentId, river, gui
     && typeof guideShown === 'boolean';
 }
 
-function inferRiver(blocks) {
-  let x0 = Infinity;
-  let x1 = -Infinity;
-  for (const { x, y, kind, water } of blocks) {
-    if (y !== 0 || kind === 'ground' || (kind === 'water' && !water?.source)) continue;
-    x0 = Math.min(x0, x);
-    x1 = Math.max(x1, x);
-  }
-  return x0 <= x1 ? { x0, x1 } : null;
+function validCounts(counts, limit = Infinity) {
+  return isRecord(counts) && Object.entries(counts).every(([id, n]) =>
+    isId(id) && Number.isSafeInteger(n) && n >= 0 && n <= limit);
 }
 
-/** @param {unknown} data @returns {TownSave|null} */
-export function migrate(data) {
-  if (!isRecord(data) || (data.version !== 1 && data.version !== SAVE_VERSION) || !validBounds(data.bounds)
+function validEconomy({ money, items, crafts, made, clock }) {
+  return Number.isSafeInteger(money) && money >= 0 && validCounts(items, 200) && validCounts(made)
+    && Number.isFinite(clock) && clock >= 0
+    && Array.isArray(crafts) && crafts.every(craft => isRecord(craft)
+      && isId(craft.buildingId) && isId(craft.recipeId) && Number.isFinite(craft.left) && craft.left > 0)
+    && new Set(crafts.map(craft => craft.buildingId)).size === crafts.length;
+}
+
+function validWorld(data) {
+  if (!isRecord(data) || !validBounds(data.bounds)
     || !Array.isArray(data.blocks) || !Array.isArray(data.buildings) || !isTurns(data.lastTurns)) {
-    return null;
+    return false;
   }
 
   const world = new World(data.bounds);
+  const kinds = data.version === SAVE_VERSION ? buildingKinds : legacyBuildingKinds;
   const buildingIds = new Set();
   for (const building of data.buildings) {
     if (!isRecord(building) || typeof building.id !== 'string' || building.id.length === 0
-      || buildingIds.has(building.id) || !buildingKinds.has(building.kind) || !isTurns(building.turns)
-      || !world.inBounds(building.x, building.y, building.z)) return null;
+      || buildingIds.has(building.id) || !kinds.has(building.kind) || !isTurns(building.turns)
+      || !world.inBounds(building.x, building.y, building.z)) return false;
     buildingIds.add(building.id);
   }
 
@@ -108,20 +113,19 @@ export function migrate(data) {
   for (const block of data.blocks) {
     if (!isRecord(block) || !world.inBounds(block.x, block.y, block.z) || !isKind(block.kind)
       || (block.building !== undefined && !buildingIds.has(block.building))
-      || (block.water !== undefined && (block.kind !== 'water' || !validWater(block.water)))) return null;
+      || (block.water !== undefined && (block.kind !== 'water' || !validWater(block.water)))) return false;
     const cell = `${block.x},${block.y},${block.z}`;
-    if (cells.has(cell)) return null;
+    if (cells.has(cell)) return false;
     cells.add(cell);
   }
 
-  const houses = data.buildings.filter(building => building.kind === 'house');
-  if (data.version === 1) {
-    const town = createTown(inferRiver(data.blocks));
-    for (const house of houses) moveIn(town, house);
-    return { ...data, ...town, version: SAVE_VERSION };
-  }
-  if (!validTown(data)) return null;
+  return true;
+}
 
+/** @param {unknown} data @returns {TownSave|null} */
+export function migrate(data) {
+  if (data?.version !== SAVE_VERSION || !validWorld(data) || !validTown(data) || !validEconomy(data)) return null;
+  const houses = data.buildings.filter(building => building.kind === 'house');
   const houseIds = new Set(houses.map(house => house.id));
   const residents = data.residents.filter(resident => houseIds.has(resident.home));
   const residentIds = new Set(residents.map(resident => resident.id));
@@ -136,6 +140,8 @@ export function readTown(data) {
   if (Number.isInteger(data?.version) && data.version > SAVE_VERSION) {
     return { ok: false, reason: 'newer' };
   }
+  if ((data?.version === 1 || data?.version === 2) && validWorld(data)
+    && (data.version === 1 || validTown(data))) return { ok: false, reason: 'old', old: data };
   const town = migrate(data);
   return town ? { ok: true, town } : { ok: false, reason: 'broken' };
 }
@@ -145,7 +151,7 @@ function copyBlock(block) {
 }
 
 /** @param {Town} town @returns {Town} */
-function copyTown({ level, cleared, open, residents, nextResidentId, river, guideShown }) {
+function copyTown({ level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock }) {
   return {
     level,
     cleared: [...cleared],
@@ -154,6 +160,11 @@ function copyTown({ level, cleared, open, residents, nextResidentId, river, guid
     nextResidentId,
     river: river && { ...river },
     guideShown,
+    money,
+    items: { ...items },
+    crafts: crafts.map(craft => ({ ...craft })),
+    made: { ...made },
+    clock,
   };
 }
 
@@ -216,7 +227,7 @@ export class SaveStore {
   /** @returns {Profile} */
   createProfile({ name, age, difficulty }) {
     const profiles = this.listProfiles();
-    if (profiles.length >= PROFILE_LIMIT) throw new RangeError('Only three profiles are allowed');
+    if (profiles.length >= PROFILE_LIMIT) throw new RangeError(`Only ${PROFILE_LIMIT} profiles are allowed`);
 
     const now = Date.now();
     const random = globalThis.crypto.getRandomValues(new Uint32Array(2));
@@ -238,12 +249,23 @@ export class SaveStore {
   deleteProfile(id) {
     const profiles = this.listProfiles().filter(profile => profile.id !== id);
     if (!this.#writeProfiles(profiles)) return;
-    for (const prefix of [TOWN_KEY_PREFIX, QUIZ_KEY_PREFIX]) {
+    for (const prefix of [TOWN_KEY_PREFIX, QUIZ_KEY_PREFIX, OLD_TOWN_KEY_PREFIX]) {
       try {
         this.#storage.removeItem(prefix + id);
       } catch {
         // Attempt to remove each item even if one removal fails.
       }
+    }
+  }
+
+  keepOldTown(id, data) {
+    try {
+      // 写しは1つだけ。すでにあれば、子ども自身の前の街を守るために上書きしない
+      if (this.#storage.getItem(OLD_TOWN_KEY_PREFIX + id) != null) return true;
+      this.#storage.setItem(OLD_TOWN_KEY_PREFIX + id, JSON.stringify(data));
+      return true;
+    } catch {
+      return false;
     }
   }
 

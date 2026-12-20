@@ -1,11 +1,13 @@
 import { SaveStore } from './save/save.js';
 import { needsBackupReminder, notices } from './ui/notices.js';
-import { showProfiles } from './ui/profiles.js';
+import { freshTown, showProfiles } from './ui/profiles.js';
+import { showNewTown } from './ui/newtown.js';
 import { startTown } from './ui/toolbar.js';
 import { bindTownMenu } from './ui/town-menu.js';
 
 class SessionStore extends SaveStore {
   #unsaved = new Map();
+  #unkept = new Map();
 
   loadTown(id) {
     if (this.#unsaved.has(id)) return { ok: true, town: this.#unsaved.get(id), unsaved: true };
@@ -13,10 +15,22 @@ class SessionStore extends SaveStore {
   }
 
   saveTown(id, town) {
+    const old = this.#unkept.get(id);
+    if (old && !super.keepOldTown(id, old)) {
+      this.#unsaved.set(id, town);
+      return { ok: false };
+    }
+    this.#unkept.delete(id);
     const result = super.saveTown(id, town);
     if (result.ok) this.#unsaved.delete(id);
     else this.#unsaved.set(id, town);
     return result;
+  }
+
+  saveNewTown(id, town, unkeptOldTown) {
+    if (unkeptOldTown) this.#unkept.set(id, unkeptOldTown);
+    else this.#unkept.delete(id);
+    return this.saveTown(id, town);
   }
 }
 
@@ -31,12 +45,26 @@ const app = document.querySelector('#app');
 const store = new SessionStore(storage);
 
 function choosePlayer() {
-  showProfiles(app, store, (profile, town) => {
-    profile.lastPlayedAt = Date.now();
-    profile.playCount = (profile.playCount ?? 0) + 1;
-    store.updateProfile(profile);
-    play(profile, town, needsBackupReminder(profile));
-    if (!store.available() || store.loadTown(profile.id).unsaved) warnUnsaved();
+  showProfiles(app, store, playSelected, openOldTown);
+}
+
+function playSelected(profile, town) {
+  profile.lastPlayedAt = Date.now();
+  profile.playCount = (profile.playCount ?? 0) + 1;
+  store.updateProfile(profile);
+  play(profile, town, needsBackupReminder(profile));
+  if (!store.available() || store.loadTown(profile.id).unsaved) warnUnsaved();
+}
+
+function openOldTown(profile, old) {
+  const kept = store.keepOldTown(profile.id, old);
+  showNewTown(app, {
+    profile, old, kept, onBack: choosePlayer,
+    onStart() {
+      const town = freshTown();
+      store.saveNewTown(profile.id, town, kept ? undefined : old);
+      playSelected(profile, town);
+    },
   });
 }
 
@@ -51,7 +79,7 @@ function play(profile, town, remind = false) {
     getTown: game.getTown,
     remind,
     onExit() {
-      game.stop();
+      game.stop({ saveTime: true });
       choosePlayer();
     },
     onBackup() {
@@ -67,6 +95,10 @@ function play(profile, town, remind = false) {
       game.stop();
       play(profile, replacement);
       if (!result.ok) warnUnsaved();
+    },
+    onOldTown() {
+      // 遊んでいる版3の街を消さないように、まえの版のファイルは読みこまない
+      notices.show('これは まえの ゲームの ファイルだよ。今の まちは そのままに するね', { kind: 'warn' });
     },
   });
 }

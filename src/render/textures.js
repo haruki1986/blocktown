@@ -17,6 +17,15 @@ const palettes = {
   bench: ['#a67352', '#805038', '#c58b60', '#ddb18a'],
   rock: ['#8b8177', '#72685e', '#a69b8e', '#b9afa2'],
   sand: ['#eac68a', '#d6ad6d', '#f3d69f', '#f9e3b5'],
+  mill: ['#b58152', '#88562f', '#d39b63', '#e3b374'],
+  millRoof: ['#4b8b7d', '#386a60', '#5eaa98', '#87bf9c'],
+  quarry: ['#9ea8aa', '#78888e', '#b3c1bf', '#cbd3cb'],
+  crane: ['#e3ae3c', '#b88731', '#f9cb58', '#f9df91'],
+  clay: ['#a76b56', '#805445', '#bc7d63', '#d2896d'],
+  sandPile: ['#ebc063', '#d4a347', '#f6d57c', '#ffe59b'],
+  kiln: ['#c76c49', '#9e4d3d', '#e08059', '#f1a274'],
+  school: ['#f2d3a7', '#dab68d', '#ffebbf', '#ffdfad'],
+  schoolRoof: ['#438f9c', '#347482', '#60a8af', '#80bbc0'],
 };
 
 // Unrotated lane markings. The top of the texture faces north (-z).
@@ -110,6 +119,46 @@ function texture(kind, detail = '', entries = 0) {
     }
     fill(colors[2], 0, 14, 16, 2);
   }
+  if (detail === 'boards') {
+    for (const y of [3, 8, 13]) fill(colors[1], 0, y, 16, 1);
+  }
+  if (detail === 'logs') {
+    for (const [x, y] of [[1, 8], [8, 8], [4, 1]]) {
+      fill(colors[1], x + 1, y, 5, 7);
+      fill(colors[1], x, y + 1, 7, 5);
+      fill(colors[3], x + 1, y + 1, 5, 5);
+      fill(colors[2], x + 2, y + 2, 3, 3);
+      fill(colors[1], x + 3, y + 3, 1, 1);
+    }
+  }
+  if (detail === 'pit') {
+    fill(colors[1], 1, 1, 14, 14);
+    fill('#694638', 3, 3, 10, 10);
+  }
+  if (detail === 'brick' || detail === 'firebox') {
+    for (const [row, y] of [3, 7, 11, 15].entries()) {
+      fill(colors[3], 0, y, 16, 1);
+      for (let x = row % 2 ? 3 : 0; x < 16; x += 6) fill(colors[3], x, y - 3, 1, 3);
+    }
+  }
+  if (detail === 'firebox') {
+    fill('#693b30', 3, 8, 10, 8);
+    fill('#693b30', 5, 6, 6, 2);
+    fill('#efa649', 5, 13, 6, 2);
+    fill('#ffe58d', 7, 11, 2, 3);
+  }
+  if (detail === 'clock') {
+    context.fillStyle = '#276773';
+    context.beginPath();
+    context.arc(8, 8, 6, 0, 2 * Math.PI);
+    context.fill();
+    context.fillStyle = '#fff6dc';
+    context.beginPath();
+    context.arc(8, 8, 5, 0, 2 * Math.PI);
+    context.fill();
+    fill('#276773', 7, 4, 1, 5);
+    fill('#276773', 7, 8, 4, 1);
+  }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -137,6 +186,11 @@ export function makeMaterials() {
   const towerWindows = texture('tower', 'towerWindows');
   const rock = texture('rock');
   const rockEdge = texture('rock', 'grassEdge');
+  const mill = texture('mill', 'boards');
+  const logs = texture('mill', 'logs');
+  const kiln = texture('kiln', 'brick');
+  const school = texture('school');
+  const schoolWindow = texture('school', 'window');
   return {
     ground: [edge, edge, grass, soil, edge, edge],
     grass: [edge, edge, grass, soil, edge, edge],
@@ -157,6 +211,25 @@ export function makeMaterials() {
     bench: texture('bench'),
     rock: [rockEdge, rockEdge, grass, rock, rockEdge, rockEdge],
     sand: texture('sand'),
+    millDeck: mill,
+    millWall: mill,
+    millRoof: texture('millRoof', 'boards'),
+    logStack: [mill, mill, mill, mill, logs, logs],
+    quarryBase: texture('quarry'),
+    cranePost: texture('crane'),
+    craneArm: texture('crane', 'boards'),
+    clayRim: texture('clay'),
+    clayBasin: texture('clay', 'pit'),
+    sandBed: texture('sand'),
+    sandPile: texture('sandPile'),
+    kilnBrick: [kiln, kiln, kiln, kiln, texture('kiln', 'firebox'), kiln],
+    kilnFlue: kiln,
+    workTable: texture('mill', 'boards'),
+    schoolWall: school,
+    schoolDoor: [school, school, school, school, texture('school', 'door'), school],
+    schoolWindow: [schoolWindow, schoolWindow, school, school, schoolWindow, schoolWindow],
+    schoolClock: [school, school, school, school, texture('school', 'clock'), school],
+    schoolRoof: texture('schoolRoof', 'boards'),
   };
 }
 

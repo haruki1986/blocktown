@@ -17,7 +17,7 @@ export function importText(text) {
       return { ok: false, reason: 'broken' };
     }
     const result = readTown(data.town);
-    return result.ok ? { ok: true, profile: data.profile, town: result.town } : result;
+    return result.ok || result.reason === 'old' ? { ...result, profile: data.profile } : result;
   } catch {
     return { ok: false, reason: 'broken' };
   }

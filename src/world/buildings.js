@@ -3,7 +3,7 @@ import { structureBlocks } from './structures.js';
 /**
  * @typedef {object} Building
  * @property {string} id
- * @property {'house'|'tree'|'tower'} kind
+ * @property {import('./structures.js').BuildingKind} kind
  * @property {number} x
  * @property {number} y
  * @property {number} z

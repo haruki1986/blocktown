@@ -1,9 +1,11 @@
-import { parseRuby } from '../quiz/ruby.js';
+import { plainRuby } from '../quiz/ruby.js';
 import { hairColors, shirtColors } from '../render/people.js';
 
 export const toolNames = {
   grass: '草', road: '道', water: '水', house: '家', tree: '木',
   tower: 'ビル', shop: 'お店', park: '公園',
+  sawmill: 'せいざいじょ', quarry: '石切り場', claypit: 'ねん土ほり場',
+  kiln: 'かまど', sandpit: 'すなほり場', workbench: '作業台', school: '学校',
 };
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
@@ -14,10 +16,6 @@ function element(tag, text, className) {
   return node;
 }
 
-function plainText(text) {
-  return parseRuby(text).map(part => part.reading ?? part.text).join('');
-}
-
 function portrait(resident) {
   const face = element('span', '', 'quest-face');
   face.setAttribute('aria-hidden', 'true');
@@ -26,16 +24,16 @@ function portrait(resident) {
   return face;
 }
 
-function progress({ quest, current, target, done }) {
-  const { condition } = quest;
-  const label = { connected: '道', bridge: '橋', population: '人口' }[condition.type]
-    ?? toolNames[condition.target];
+function progress({ quest, current, target, done }, itemName) {
+  const { type, item, target: kind } = quest.condition;
+  const label = item ? itemName(item) : { connected: '道', bridge: 'はし', population: '人口' }[type]
+    ?? toolNames[kind];
   const detail = element('span', `${label} ${Math.min(current, target)}/${target}`, 'quest-progress');
   if (done) detail.append(element('strong', 'できた！', 'quest-done'));
   return detail;
 }
 
-export function bindQuests(screen, { getState, onShowResident, onClaim, signal }) {
+export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, signal }) {
   const button = screen.querySelector('#quests-open');
   const count = screen.querySelector('#quest-count');
   const level = screen.querySelector('#town-level');
@@ -45,6 +43,7 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
   const letter = screen.querySelector('#quest-letter');
   const contents = screen.querySelector('#quest-letter-body');
   let listVersion;
+  let active;
 
   function update() {
     const state = getState();
@@ -52,10 +51,17 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
     population.textContent = `人口 ${state.population}人`;
     count.textContent = state.entries.length;
     if (dialog.open) updateList(state);
+    if (active) {
+      const entry = state.entries.find(item => item.questId === active.questId);
+      if (!entry || entry.residentId !== active.residentId) closeLetter();
+      else updateLetterProgress(entry);
+    }
   }
 
   function closeLetter() {
+    active = undefined;
     letter.hidden = true;
+    onLetter();
   }
 
   function showLetter(...nodes) {
@@ -67,11 +73,13 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
     const entry = getState().entries.find(item => item.questId === questId);
     if (!entry) return;
     const { resident, quest, done } = entry;
+    active = undefined;
     if (!resident) {
+      onLetter();
       showLetter(element('p', noResident));
       return;
     }
-    if (focus) onShowResident(resident.id);
+    onLetter(entry, focus);
     const sender = element('div', '', 'quest-sender');
     sender.append(portrait(resident), element('strong', `${resident.name}さん`));
     const events = done ? onClaim(questId) : [];
@@ -87,8 +95,25 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
       }
       showLetter(...nodes);
     } else {
-      showLetter(sender, element('p', plainText(quest.text)), element('strong', plainText(quest.goal)), progress(entry));
+      const detail = element('div');
+      const complete = element('button', 'できたよ');
+      complete.type = 'button';
+      complete.addEventListener('click', () => choose(questId, false));
+      active = { questId, residentId: entry.residentId, detail, complete, version: '' };
+      const required = quest.required ? [element('strong', 'かならず', 'quest-required')] : [];
+      showLetter(sender, ...required, element('p', plainRuby(quest.text)),
+        element('strong', plainRuby(quest.goal)), detail, complete);
+      updateLetterProgress(entry);
     }
+  }
+
+  function updateLetterProgress(entry) {
+    const name = entry.quest.condition.item && getItemName(entry.quest.condition.item);
+    const version = JSON.stringify([entry.current, entry.target, entry.done, name]);
+    if (version === active.version) return;
+    active.version = version;
+    active.detail.replaceChildren(progress(entry, getItemName));
+    active.complete.hidden = !entry.done;
   }
 
   function showResident(id) {
@@ -100,7 +125,8 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
 
   function updateList({ entries, population, loading, remaining }) {
     const version = JSON.stringify([loading, population === 0, remaining === null,
-      entries.map(({ questId, residentId, done, current }) => [questId, residentId, done, current])]);
+      entries.map(({ questId, residentId, done, current, quest }) =>
+        [questId, residentId, done, current, quest.condition.item && getItemName(quest.condition.item)])]);
     if (version === listVersion) return;
     listVersion = version;
     const focusedId = document.activeElement?.dataset.questId;
@@ -109,16 +135,18 @@ export function bindQuests(screen, { getState, onShowResident, onClaim, signal }
         : remaining === null ? 'すごい！ いまの いらいを ぜんぶ かいけつしたよ。つぎの いらいを まっててね'
         : population === 0 ? noResident : '今は いらいが ないよ'));
     } else {
-      list.replaceChildren(...entries.map(entry => {
+      const ordered = [...entries].sort((a, b) => Number(Boolean(b.quest.required)) - Number(Boolean(a.quest.required)));
+      list.replaceChildren(...ordered.map(entry => {
         const row = element('button', '', 'quest-entry');
         row.type = 'button';
         row.dataset.questId = entry.questId;
         const { resident, quest } = entry;
         if (resident) row.append(portrait(resident));
         const copy = element('span', '', 'quest-copy');
+        if (quest.required) copy.append(element('strong', 'かならず', 'quest-required'));
         copy.append(element('strong', resident ? `${resident.name}さん` : noResident),
-          element('span', plainText(quest.goal)));
-        if (resident) copy.append(progress(entry));
+          element('span', plainRuby(quest.goal)));
+        if (resident) copy.append(progress(entry, getItemName));
         row.append(copy);
         row.addEventListener('click', () => {
           dialog.close();

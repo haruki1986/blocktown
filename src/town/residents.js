@@ -3,11 +3,15 @@ import { NAMES } from './names.js';
 export const LOOKS = { shirt: 6, hair: 4 };
 
 /** @typedef {{id: string, name: string, look: {shirt: number, hair: number}, home: string}} Resident */
-/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean}} Town */
+/** @typedef {{buildingId: string, recipeId: string, left: number}} Craft */
+/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean, money: number, items: Record<string, number>, crafts: Craft[], made: Record<string, number>, clock: number}} Town */
 
 /** @returns {Town} */
 export function createTown(river = null) {
-  return { level: 1, cleared: [], open: [], residents: [], nextResidentId: 1, river, guideShown: false };
+  return {
+    level: 1, cleared: [], open: [], residents: [], nextResidentId: 1, river, guideShown: false,
+    money: 50, items: {}, crafts: [], made: {}, clock: 0,
+  };
 }
 
 export function moveIn(town, building, rand = Math.random) {

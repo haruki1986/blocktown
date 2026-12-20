@@ -27,6 +27,25 @@ export function parseRuby(text) {
   return parts;
 }
 
+export function plainRuby(text) {
+  return parseRuby(text).map(part => part.reading ?? part.text).join('');
+}
+
+export function appendRuby(element, text) {
+  for (const part of parseRuby(text)) {
+    if (part.reading === undefined) {
+      element.append(part.text);
+    } else {
+      const ruby = document.createElement('ruby');
+      const rt = document.createElement('rt');
+      ruby.textContent = part.text;
+      rt.textContent = part.reading;
+      ruby.append(rt);
+      element.append(ruby);
+    }
+  }
+}
+
 export function rubyProblems(text, noRuby = []) {
   const problems = [];
   const exempt = new Set(noRuby.join(''));

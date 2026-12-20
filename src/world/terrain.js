@@ -25,7 +25,9 @@ export function createStartTown(seed) {
       if (x >= riverX && x < riverX + riverWidth) {
         world.set({ x, y: 0, z, kind: 'water', water: { level: WATER_RANGE + 1, source: true } });
       } else {
-        world.set({ x, y: 0, z, kind: 'ground' });
+        const sandyBank = (x === riverX - 1 && z >= 8 && z <= 12)
+          || (x === riverX + riverWidth && z >= 3 && z <= 6);
+        world.set({ x, y: 0, z, kind: sandyBank ? 'sand' : 'ground' });
       }
     }
   }

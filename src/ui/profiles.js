@@ -1,5 +1,5 @@
 import { importText } from '../save/backup.js';
-import { recommendedDifficulty, toTownSave } from '../save/save.js';
+import { PROFILE_LIMIT, recommendedDifficulty, toTownSave } from '../save/save.js';
 import { createStartTown } from '../world/terrain.js';
 import { showHomeScreenHint } from './notices.js';
 
@@ -23,7 +23,7 @@ export function confirmChange(panel, message, actionLabel, onConfirm, onBack) {
   back.focus();
 }
 
-export function showRestore(panel, profile, onRestore, onBack) {
+export function showRestore(panel, profile, onRestore, onBack, onOldTown) {
   panel.innerHTML = `
     <h2>バックアップからもどす</h2>
     <form>
@@ -51,14 +51,18 @@ export function showRestore(panel, profile, onRestore, onBack) {
     } catch {
       result = { ok: false };
     }
-    if (!panel.contains(form)) return;
+    if (!panel.isConnected || !panel.contains(form) || (panel.tagName === 'DIALOG' && !panel.open)) return;
+    if (result.reason === 'old') {
+      onOldTown(result.old);
+      return;
+    }
     if (!result.ok) {
       message.textContent = 'バックアップをよめませんでした。';
       submit.disabled = false;
       return;
     }
     confirmChange(panel, `${profile.name}のまちを、このデータでおきかえます`, 'おきかえる',
-      () => onRestore(result.town), () => showRestore(panel, profile, onRestore, onBack));
+      () => onRestore(result.town), () => showRestore(panel, profile, onRestore, onBack, onOldTown));
   });
 }
 
@@ -123,7 +127,7 @@ function profileCard(profile, label) {
   return card;
 }
 
-export function showProfiles(container, store, onPlay) {
+export function showProfiles(container, store, onPlay, onOldTown) {
   const screen = document.createElement('div');
   screen.className = 'profile-screen';
   screen.innerHTML = '<section class="profile-panel"></section>';
@@ -140,32 +144,39 @@ export function showProfiles(container, store, onPlay) {
     }
     showHomeScreenHint(panel);
     const profiles = store.listProfiles();
+    const cards = document.createElement('div');
+    cards.className = 'profile-cards';
     for (const profile of profiles) {
       const saved = store.loadTown(profile.id);
-      const unreadable = !saved.ok && saved.reason !== 'missing';
+      const unreadable = !saved.ok && !['missing', 'old'].includes(saved.reason);
       const card = profileCard(profile, unreadable ? 'よめませんでした。バックアップからもどす' : '遊ぶ');
       card.addEventListener('click', () => {
         const loaded = store.loadTown(profile.id);
+        if (loaded.reason === 'old') {
+          onOldTown(profile, loaded.old);
+          return;
+        }
         if (!loaded.ok && loaded.reason !== 'missing') {
           showRestore(panel, profile, town => {
             store.saveTown(profile.id, town);
             onPlay(profile, town);
-          }, renderPanel);
+          }, renderPanel, old => onOldTown(profile, old));
           return;
         }
         const town = loaded.town ?? freshTown(profile.createdAt);
         if (!loaded.ok) store.saveTown(profile.id, town);
         onPlay(profile, town);
       });
-      panel.append(card);
+      cards.append(card);
     }
-    if (profiles.length < 3) {
+    if (profiles.length) panel.append(cards);
+    if (profiles.length < PROFILE_LIMIT) {
       const create = document.createElement('button');
       create.type = 'button';
       create.className = 'primary';
       create.textContent = 'あたらしくつくる';
       create.addEventListener('click', () => showCreate(panel, details => {
-        if (store.listProfiles().length >= 3) {
+        if (store.listProfiles().length >= PROFILE_LIMIT) {
           renderPanel();
           return;
         }

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { cameraPosition } from '../play/camera.js';
-import { MAX_HEIGHT } from '../world/blocks.js';
+import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { roadShape } from '../world/roads.js';
 import { WATER_RANGE } from '../world/water.js';
 import { makeMaterials } from './textures.js';
 import { createPeople } from './people.js';
+import { createTownMarkers } from './town-markers.js';
 
 const animationTime = 150;
 const baseFov = 52;
@@ -47,6 +48,7 @@ export function createView(canvas, world) {
   const point = new THREE.Vector3();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const people = createPeople(scene, camera);
+  const markers = createTownMarkers(scene);
   let target;
   let width = 0;
   let height = 0;
@@ -85,14 +87,17 @@ export function createView(canvas, world) {
 
   function blockHeight(block) {
     if (block.kind === 'road') return roadHeight;
-    if (block.kind !== 'water' || world.get(block.x, block.y + 1, block.z)?.kind === 'water') return 1;
+    if (block.kind !== 'water' || world.get(block.x, block.y + 1, block.z)?.kind === 'water') {
+      return BLOCKS[block.kind].height ?? 1;
+    }
     const level = block.water?.level ?? WATER_RANGE + 1;
     return 0.88 - (WATER_RANGE + 1 - level) * 0.11;
   }
 
   function setInstance({ block, mesh, index, turns, height: blockSize }, scale) {
+    const { width = 1, depth = width } = BLOCKS[block.kind];
     matrix.makeRotationY(-turns * Math.PI / 2);
-    matrix.scale(instanceScale.set(scale, blockSize * scale, scale));
+    matrix.scale(instanceScale.set(width * scale, blockSize * scale, depth * scale));
     matrix.setPosition(block.x, block.y - 1 + blockSize / 2, block.z);
     mesh.setMatrixAt(index, matrix);
     mesh.instanceMatrix.needsUpdate = true;
@@ -250,11 +255,13 @@ export function createView(canvas, world) {
   function render(now) {
     resize();
     animateBlocks(now);
+    markers.advance(now);
     renderer.render(scene, camera);
   }
 
   function dispose() {
     people.dispose();
+    markers.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
     for (const material of new Set(Object.values(materials).flat())) {
       material.map?.dispose();
@@ -269,7 +276,7 @@ export function createView(canvas, world) {
   resize();
   sync();
   return {
-    sync, pick, pickResident, groundAt, setPose, project, pop, render, dispose,
+    sync, pick, pickResident, groundAt, setPose, project, pop, render, dispose, markers,
     setPeople: residents => people.set(residents, target),
   };
 }

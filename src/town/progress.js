@@ -1,17 +1,13 @@
+import { pay } from '../economy/inventory.js';
 import { WATER_RANGE } from '../world/water.js';
 import { evaluate } from './conditions.js';
 
 export const LEVELS = {
-  1: { need: 2 },
-  2: { need: 3, unlock: ['tower'] },
-  3: { need: 3, expand: 4 },
-  4: { need: 4, unlock: ['shop'] },
-  5: { need: 4, unlock: ['park'], expand: 4 },
-  6: { need: 4 },
-  7: { need: 5, expand: 4 },
-  8: { need: 5 },
-  9: { need: 5 },
-  10: { need: 6 },
+  1: { need: 2, unlock: ['sawmill'] },
+  2: { need: 3, unlock: ['quarry', 'claypit', 'kiln', 'shop'] },
+  3: { need: 3, unlock: ['sandpit', 'workbench', 'park'], expand: 4 },
+  4: { need: 3, unlock: ['tower', 'school'] },
+  5: { need: 4 },
 };
 
 export function unlockedTools(level) {
@@ -24,6 +20,25 @@ export function unlockedTools(level) {
 }
 
 export function refill(town, quests, rand = Math.random) {
+  const settings = LEVELS[town.level];
+  if (!settings) return;
+  const limit = settings.need + 1;
+  const tools = unlockedTools(town.level);
+  const eligible = quests.filter(({ id, level, condition }) =>
+    level === town.level && !town.cleared.includes(id)
+    && (condition.target === undefined || tools.has(condition.target)));
+  const required = eligible.find(quest => quest.required === true);
+  if (required) {
+    const index = town.open.findIndex(entry => entry.questId === required.id);
+    if (index > 0) {
+      const [entry] = town.open.splice(index, 1);
+      town.open.unshift(entry);
+    } else if (index === -1) {
+      if (town.open.length >= limit) town.open.splice(limit - 1);
+      town.open.unshift({ questId: required.id, residentId: null });
+    }
+  }
+
   const assigned = new Set(town.open.map(entry => entry.residentId));
   const available = town.residents.filter(resident => !assigned.has(resident.id));
   function assignResident() {
@@ -35,15 +50,10 @@ export function refill(town, quests, rand = Math.random) {
     if (entry.residentId === null) entry.residentId = assignResident();
   }
 
-  const settings = LEVELS[town.level];
-  if (!settings) return;
-  const tools = unlockedTools(town.level);
-  const excluded = new Set([...town.cleared, ...town.open.map(entry => entry.questId)]);
-  for (const quest of quests) {
-    if (town.open.length >= settings.need + 1) break;
-    if (quest.level !== town.level || excluded.has(quest.id)) continue;
-    const { target } = quest.condition;
-    if (target !== undefined && !tools.has(target)) continue;
+  const excluded = new Set(town.open.map(entry => entry.questId));
+  for (const quest of eligible) {
+    if (town.open.length >= limit) break;
+    if (excluded.has(quest.id)) continue;
     town.open.push({ questId: quest.id, residentId: assignResident() });
     excluded.add(quest.id);
   }
@@ -71,19 +81,24 @@ export function claim(town, quests, questId, ctx, rand = Math.random) {
   const entry = town.open.find(item => item.questId === questId);
   const quest = quests.find(item => item.id === questId && item.level === town.level);
   if (!entry || !quest) return [];
+  const { type, item, n, deliver } = quest.condition;
   const cached = ctx.questState;
-  const done = cached && cached.version === ctx.world.version
+  const changesOutsideWorld = type === 'have' || type === 'made' || type === 'working';
+  const done = !changesOutsideWorld && cached && cached.version === ctx.world.version
     && cached.questId === questId && cached.residentId === entry.residentId
     ? cached.done : evaluateQuest(entry, quest, town, ctx).done;
   if (!done) return [];
+  if (type === 'have' && deliver === true && !pay(town, { [item]: n })) return [];
 
   const events = [{ type: 'claimed', questId }];
   town.cleared.push(questId);
   town.open = town.open.filter(item => item.questId !== questId);
 
   const cleared = new Set(town.cleared);
-  const completed = quests.filter(item => item.level === town.level && cleared.has(item.id)).length;
-  if (completed >= settings.need) {
+  const currentQuests = quests.filter(item => item.level === town.level);
+  const completed = currentQuests.filter(item => cleared.has(item.id)).length;
+  const requiredDone = currentQuests.every(item => item.required !== true || cleared.has(item.id));
+  if (completed >= settings.need && requiredDone) {
     town.level++;
     town.open = [];
     const { unlock = [], expand = 0 } = LEVELS[town.level] ?? {};
@@ -91,6 +106,38 @@ export function claim(town, quests, questId, ctx, rand = Math.random) {
   }
   refill(town, quests, rand);
   return events;
+}
+
+export function itemLevel(item, buildings, recipes) {
+  const levels = new Map();
+  const levelOf = id => levels.get(id) ?? Infinity;
+  const materialsLevel = materials => Math.max(1, ...Object.keys(materials ?? {})
+    .filter(id => id !== 'money').map(levelOf));
+  const buildingLevel = building => building
+    ? Math.max(building.level, materialsLevel(building.cost)) : Infinity;
+
+  let changed;
+  function recordOutputs(outputs, level) {
+    for (const [id, quantity] of Object.entries(outputs ?? {})) {
+      if (quantity > 0 && level < levelOf(id)) {
+        levels.set(id, level);
+        changed = true;
+      }
+    }
+  }
+
+  // Repeat until earlier sources stop lowering levels, regardless of recipe order.
+  do {
+    changed = false;
+    for (const building of Object.values(buildings)) {
+      recordOutputs(building.produce, buildingLevel(building));
+    }
+    for (const recipe of recipes) {
+      const level = Math.max(buildingLevel(buildings[recipe.station]), materialsLevel(recipe.in));
+      recordOutputs(recipe.out, level);
+    }
+  } while (changed);
+  return levelOf(item);
 }
 
 export function expandTown(world, river, n) {

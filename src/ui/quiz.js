@@ -1,23 +1,8 @@
 import { sfx } from '../audio/sfx.js';
 import { arrangeChoices, isCorrect, normalizeNumber, pickQuestion } from '../quiz/picker.js';
 import { SUBJECT_LABELS } from '../quiz/questions.js';
-import { parseRuby } from '../quiz/ruby.js';
+import { appendRuby } from '../quiz/ruby.js';
 import { notices } from './notices.js';
-
-function appendRuby(element, text) {
-  for (const part of parseRuby(text)) {
-    if (part.reading === undefined) {
-      element.append(part.text);
-    } else {
-      const ruby = document.createElement('ruby');
-      const rt = document.createElement('rt');
-      ruby.textContent = part.text;
-      rt.textContent = part.reading;
-      ruby.append(rt);
-      element.append(ruby);
-    }
-  }
-}
 
 function makeButton(label, onClick, primary = false) {
   const button = document.createElement('button');

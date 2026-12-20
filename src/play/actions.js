@@ -1,6 +1,7 @@
 import { BLOCKS, STACK_LIMIT, isKind } from '../world/blocks.js';
+import { NEW_BUILDING_KINDS } from '../world/structures.js';
 
-const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park']);
+const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park', ...NEW_BUILDING_KINDS]);
 
 export function needsQuiz(kind) {
   return kind === 'tower';
@@ -15,7 +16,8 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
   if (!target) return { type: 'none' };
 
   if (tool === 'erase') {
-    if (y === 0 && (target.kind === 'ground' || target.kind === 'water')) return { type: 'none' };
+    if (target.kind === 'rock') return { type: 'none' };
+    if (y === 0 && (target.kind === 'ground' || target.kind === 'water' || target.kind === 'sand')) return { type: 'none' };
     const building = buildings.at(x, y, z);
     if (building) return { type: 'eraseBuilding', id: building.id };
     return { type: y === 0 ? 'eraseFloor' : 'eraseBlock', x, y, z };

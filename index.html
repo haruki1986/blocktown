@@ -142,9 +142,31 @@
     }
 
     #tools button[aria-pressed="true"] { border-color: #24767d; background: #ffe694; }
+    #tools button[hidden] { display: none; }
     #tools button:active { background: #ffe694; }
     #tools button[data-locked] { color: #314953; background: #c4d3d6; }
     #tools button[data-locked] .icon { opacity: .55; }
+    @media (max-width: 600px) {
+      /* スマホでは道具を2段までにし、入りきらない分は横にすべらせる（地図を広く見せる） */
+      #tools {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-rows: repeat(2, auto);
+        justify-content: start;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+      }
+      /* よく使う「けす」は、右はしに いつも見えるようにする */
+      #tools button[data-tool="erase"] {
+        position: sticky;
+        right: 0;
+        grid-row: 1 / span 2;
+        z-index: 1;
+        box-shadow: -6px 0 8px #f3ffff;
+      }
+    }
+    #inventory-open { white-space: nowrap; }
     .tool-lock { display: none; position: absolute; top: 2px; right: 2px; font-size: .75rem; }
     [data-locked] .tool-lock { display: block; }
     .icon { font-size: 1.35rem; line-height: 1; }
@@ -245,6 +267,44 @@
     .quest-copy > span { font-weight: normal; }
     .quest-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
     .quest-done { padding: 1px 8px; border-radius: 10px; background: #ffe694; color: #593905; }
+    .quest-required {
+      justify-self: start;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: #ffe694;
+      color: #593905;
+      font-weight: bold;
+    }
+    .economy-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    header { display: grid; grid-template-columns: auto 1fr; }
+    #economy-balances { justify-content: flex-start; }
+    #inventory-open { font-size: .85rem; }
+    #building-cost { justify-self: center; justify-content: center; max-width: 100%; }
+    #building-cost[hidden] { display: none; }
+    .economy-short { margin-inline-start: 4px; color: #a12720; }
+    #economy-content { display: grid; gap: 10px; margin-top: 10px; }
+    #economy-content h3, #economy-content p { margin: 0; }
+    #economy-content p:empty, #economy-feedback:empty { display: none; }
+    #economy-feedback { color: #a12720; margin-bottom: 0; }
+    .economy-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .quest-panel .economy-empty { color: #475d62; background: #e2e9e8; }
+    .economy-card {
+      display: grid;
+      gap: 7px;
+      padding: 10px;
+      border: 1px solid #aac5c7;
+      border-radius: 12px;
+      background: #f5ffff;
+    }
+    .economy-card .economy-card { background: #fffbee; }
+    .economy-card button { justify-self: start; background: #ffe694; }
+    .economy-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; font-weight: bold; }
     .quest-face {
       width: 27px;
       height: 32px;
@@ -315,8 +375,10 @@
       font-weight: bold;
     }
     .profile-panel label span { display: grid; place-items: center; text-align: center; font-size: .9rem; }
+    .profile-panel.new-town-panel button { min-height: 56px; }
     .profile-panel input:checked + span, button.primary { border-color: #ae8427; background: #ffe694; }
     .profile-panel input:focus-visible + span { outline: 3px solid #126a76; outline-offset: 2px; }
+    .profile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .profile-panel .profile-card { display: grid; gap: 4px; min-height: 88px; text-align: start; padding: 10px 14px; overflow-wrap: anywhere; }
     .profile-card strong { font-size: 1.25rem; }
     .profile-card span { font-size: .85rem; }
@@ -383,6 +445,10 @@
         <div class="town-stats"><span id="town-level"></span><span id="town-population"></span></div>
         <span id="fps" hidden>– FPS</span>
       </div>
+      <div class="economy-bar">
+        <div id="economy-balances" class="town-stats" aria-label="もちもの"></div>
+        <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
+      </div>
     </header>
     <div id="camera-tools" role="group" aria-label="見かた">
       <button type="button" data-rotate="-1" aria-label="左に回す">↺</button>
@@ -398,6 +464,7 @@
           <button id="quest-letter-close" type="button">とじる</button>
         </aside>
         <button id="quests-open" class="quest-button" type="button" aria-haspopup="dialog">いらい <span id="quest-count">0</span></button>
+        <div id="building-cost" class="town-stats" aria-label="たてるのに いるもの" hidden></div>
         <div id="tools" role="group" aria-label="どうぐ">
         <button type="button" data-tool="grass" aria-pressed="true"><span class="icon grass-icon" aria-hidden="true"></span>草</button>
         <button type="button" data-tool="road" aria-pressed="false"><span class="icon" aria-hidden="true">🛣️</span>道</button>
@@ -407,6 +474,13 @@
         <button type="button" data-tool="tower" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏢</span>ビル</button>
         <button type="button" data-tool="shop" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏪</span>お店</button>
         <button type="button" data-tool="park" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌳</span>公園</button>
+        <button type="button" data-tool="sawmill" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪵</span><ruby>製材所<rt>せいざいじょ</rt></ruby></button>
+        <button type="button" data-tool="quarry" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪨</span>石切り場</button>
+        <button type="button" data-tool="claypit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟤</span>ねん土ほり場</button>
+        <button type="button" data-tool="kiln" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span>かまど</button>
+        <button type="button" data-tool="sandpit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟨</span><span><ruby>砂<rt>すな</rt></ruby>ほり場</span></button>
+        <button type="button" data-tool="workbench" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛠️</span>作業台</button>
+        <button type="button" data-tool="school" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏫</span>学校</button>
         <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
         </div>
       </div>
@@ -417,6 +491,14 @@
         <button id="quest-list-close" type="button">とじる</button>
       </div>
       <div id="quest-entries"></div>
+    </dialog>
+    <dialog id="economy-panel" class="quest-panel" aria-labelledby="economy-title">
+      <div class="quest-panel-top">
+        <h2 id="economy-title" tabindex="-1"></h2>
+        <button id="economy-close" type="button">とじる</button>
+      </div>
+      <p id="economy-feedback" role="status"></p>
+      <div id="economy-content"></div>
     </dialog>
   </template>
   <script type="module" src="./src/main.js"></script>

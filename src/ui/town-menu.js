@@ -3,7 +3,7 @@ import { confirmChange, freshTown, showRestore } from './profiles.js';
 
 const difficultyLabels = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 
-export function bindTownMenu(container, { profile, getTown, onExit, onBackup, onReplace, onDifficulty, remind }) {
+export function bindTownMenu(container, { profile, getTown, onExit, onBackup, onReplace, onOldTown, onDifficulty, remind }) {
   const menu = container.querySelector('#menu');
   const dialog = document.createElement('dialog');
   dialog.className = 'profile-panel';
@@ -92,7 +92,7 @@ export function bindTownMenu(container, { profile, getTown, onExit, onBackup, on
     difficulty.addEventListener('click', showDifficulty);
     exit.addEventListener('click', onExit);
     backup.addEventListener('click', showBackup);
-    restore.addEventListener('click', () => showRestore(dialog, profile, onReplace, showMenu));
+    restore.addEventListener('click', () => showRestore(dialog, profile, onReplace, showMenu, old => { dialog.close(); onOldTown(old); }));
     reset.addEventListener('click', () => confirmChange(dialog, '今のまちをけして、さいしょから遊びます',
       'さいしょからはじめる', () => onReplace(freshTown()), showMenu));
     close.addEventListener('click', () => dialog.close());
