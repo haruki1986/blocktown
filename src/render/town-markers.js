@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const style = {
   sign: { size: 32, background: '#fffbee', color: '#163e49', height: 0.45 },
+  ripe: { size: 54, background: '#ffe694', color: '#764c0d', height: 0.8 },
   home: { size: 38, background: '#ffe694', color: '#163e49', height: 0.52 },
   arrow: { size: 54, background: '#24767d', color: '#fffbee', height: 0.9 },
   delivery: { size: 38, background: '#e2f3f4', color: '#163e49', height: 0.56 },
@@ -50,7 +51,7 @@ export function createTownMarkers(scene) {
     sprite.center.set(0.5, 0);
     sprite.renderOrder = kind === 'arrow' || kind === 'home' ? 4 : kind === 'delivery' ? 3 : 2;
     scene.add(sprite);
-    return { key, text, sprite };
+    return { key, sprite };
   }
 
   function removeMarker({ key, sprite }) {
@@ -65,7 +66,8 @@ export function createTownMarkers(scene) {
 
   function setSigns(entries) {
     for (const [id, marker] of signs) {
-      if (entries.get(id)?.text === marker.text) continue;
+      const entry = entries.get(id);
+      if (entry && `${entry.kind ?? 'sign'}:${entry.text}` === marker.key) continue;
       removeMarker(marker);
       signs.delete(id);
     }
@@ -74,8 +76,17 @@ export function createTownMarkers(scene) {
       marker.sprite.position.set(...anchor);
       marker.y = anchor[1];
       marker.bob = kind === 'arrow';
+      if (kind === 'ripe') marker.sprite.userData.harvestId = id;
       signs.set(id, marker);
     }
+  }
+
+  function pickHarvest(raycaster) {
+    const stars = [];
+    for (const { sprite } of signs.values()) {
+      if (sprite.userData.harvestId) stars.push(sprite);
+    }
+    return raycaster.intersectObjects(stars, false)[0]?.object.userData.harvestId;
   }
 
   function setRange(cells) {
@@ -125,5 +136,5 @@ export function createTownMarkers(scene) {
     tileMaterial.dispose();
   }
 
-  return { setSigns, setRange, showDelivery, advance, dispose };
+  return { setSigns, setRange, showDelivery, pickHarvest, advance, dispose };
 }

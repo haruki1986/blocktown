@@ -1,5 +1,6 @@
 [
   { "id": "brick", "name": "れんが", "station": "kiln", "in": { "clay": 1 }, "out": { "brick": 1 }, "seconds": 4, "note": "ねん土は 火で やくと かたく なるよ" },
   { "id": "glass", "name": "ガラス", "station": "kiln", "in": { "sand": 1 }, "out": { "glass": 1 }, "seconds": 4, "note": "{砂|すな}を とても あつく すると ガラスに なるよ" },
-  { "id": "window", "name": "まど", "station": "workbench", "in": { "glass": 1, "wood": 1 }, "out": { "window": 1 }, "seconds": 3, "note": "ガラスに 木の わくを つけると まどに なるよ" }
+  { "id": "window", "name": "まど", "station": "workbench", "in": { "glass": 1, "wood": 1 }, "out": { "window": 1 }, "seconds": 3, "note": "ガラスに 木の わくを つけると まどに なるよ" },
+  { "id": "bread", "name": "パン", "station": "kiln", "level": 7, "in": { "wheat": 2 }, "out": { "bread": 1 }, "seconds": 5, "note": "小麦を こなに して やくと パンに なるよ" }
 ]

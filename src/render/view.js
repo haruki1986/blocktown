@@ -4,6 +4,7 @@ import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { roadShape } from '../world/roads.js';
 import { WATER_RANGE } from '../world/water.js';
 import { makeMaterials } from './textures.js';
+import { createAnimals } from './animals.js';
 import { createPeople } from './people.js';
 import { createTownMarkers } from './town-markers.js';
 
@@ -48,6 +49,7 @@ export function createView(canvas, world) {
   const point = new THREE.Vector3();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const people = createPeople(scene, camera);
+  const animals = createAnimals(scene);
   const markers = createTownMarkers(scene);
   let target;
   let width = 0;
@@ -240,6 +242,10 @@ export function createView(canvas, world) {
     return null;
   }
 
+  function pickHarvest(screenX, screenY) {
+    return setRay(screenX, screenY) ? markers.pickHarvest(raycaster) : null;
+  }
+
   function groundAt(screenX, screenY) {
     if (!setRay(screenX, screenY) || !raycaster.ray.intersectPlane(ground, point)) return null;
     return { x: point.x, z: point.z };
@@ -255,12 +261,14 @@ export function createView(canvas, world) {
   function render(now) {
     resize();
     animateBlocks(now);
+    animals.animate(now);
     markers.advance(now);
     renderer.render(scene, camera);
   }
 
   function dispose() {
     people.dispose();
+    animals.dispose();
     markers.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
     for (const material of new Set(Object.values(materials).flat())) {
@@ -276,7 +284,8 @@ export function createView(canvas, world) {
   resize();
   sync();
   return {
-    sync, pick, pickResident, groundAt, setPose, project, pop, render, dispose, markers,
+    sync, pick, pickResident, pickHarvest, groundAt, setPose, project, pop, render, dispose, markers,
+    setAnimals: animals.setAnimals,
     setPeople: residents => people.set(residents, target),
   };
 }

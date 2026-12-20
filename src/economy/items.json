@@ -5,5 +5,13 @@
   { "id": "sand", "name": "{砂|すな}", "icon": "🟨", "source": "sandpit" },
   { "id": "brick", "name": "れんが", "icon": "🧱", "source": "kiln" },
   { "id": "glass", "name": "ガラス", "icon": "🔹", "source": "kiln" },
-  { "id": "window", "name": "まど", "icon": "🪟", "source": "workbench" }
+  { "id": "window", "name": "まど", "icon": "🪟", "source": "workbench" },
+  { "id": "wheat", "name": "小麦", "icon": "🌾", "source": "farm", "food": true },
+  { "id": "vegetable", "name": "やさい", "icon": "🥕", "source": "farm", "food": true },
+  { "id": "milk", "name": "ミルク", "icon": "🥛", "source": "ranch", "food": true },
+  { "id": "egg", "name": "たまご", "icon": "🥚", "source": "ranch", "food": true },
+  { "id": "fish", "name": "魚", "icon": "🐟", "source": "fishport", "food": true },
+  { "id": "fruit", "name": "くだもの", "icon": "🍎", "source": "orchard", "food": true },
+  { "id": "honey", "name": "はちみつ", "icon": "🍯", "source": "apiary" },
+  { "id": "bread", "name": "パン", "icon": "🍞", "source": "kiln", "food": true }
 ]

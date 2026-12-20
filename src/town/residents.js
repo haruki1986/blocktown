@@ -4,26 +4,27 @@ export const LOOKS = { shirt: 6, hair: 4 };
 
 /** @typedef {{id: string, name: string, look: {shirt: number, hair: number}, home: string}} Resident */
 /** @typedef {{buildingId: string, recipeId: string, left: number}} Craft */
-/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean, money: number, items: Record<string, number>, crafts: Craft[], made: Record<string, number>, clock: number}} Town */
+/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean, money: number, items: Record<string, number>, crafts: Craft[], made: Record<string, number>, clock: number, growth: Record<string, number>, harvested: number, mealClock: number}} Town */
 
 /** @returns {Town} */
 export function createTown(river = null) {
   return {
     level: 1, cleared: [], open: [], residents: [], nextResidentId: 1, river, guideShown: false,
     money: 50, items: {}, crafts: [], made: {}, clock: 0,
+    growth: {}, harvested: 0, mealClock: 0,
   };
 }
 
-export function moveIn(town, building, rand = Math.random) {
+export function moveIn(town, building, rand = Math.random, count) {
   if (building.kind !== 'house') return [];
 
   const roll = limit => Math.floor(rand() * limit);
-  const count = 2 + roll(2);
+  const arrivalsCount = count ?? 2 + roll(2);
   const usedNames = new Set(town.residents.map(resident => resident.name));
   const usedIds = new Set(town.residents.map(resident => resident.id));
   const available = NAMES.filter(name => !usedNames.has(name));
   const arrivals = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < arrivalsCount; i++) {
     const name = available.length ? available.splice(roll(available.length), 1)[0] : NAMES[roll(NAMES.length)];
     while (usedIds.has('r' + town.nextResidentId)) town.nextResidentId++;
     arrivals.push({

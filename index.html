@@ -19,7 +19,7 @@
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
-    button { font: inherit; color: inherit; cursor: pointer; }
+    button { min-width: 56px; min-height: 56px; font: inherit; color: inherit; cursor: pointer; }
     button:focus-visible { outline: 3px solid #126a76; outline-offset: 3px; }
 
     #view {
@@ -182,7 +182,7 @@
     }
     #turn {
       position: fixed;
-      transform: translate(-50%, -100%);
+      transform: translateX(-50%);
       width: 64px;
       height: 64px;
       padding: 4px;
@@ -283,7 +283,10 @@
       gap: 8px;
     }
     header { display: grid; grid-template-columns: auto 1fr; }
+    .economy-summary { display: grid; justify-items: start; gap: 4px; }
     #economy-balances { justify-content: flex-start; }
+    #food-short { color: #80391e; background: #fff0d3; }
+    #food-short[hidden] { display: none; }
     #inventory-open { font-size: .85rem; }
     #building-cost { justify-self: center; justify-content: center; max-width: 100%; }
     #building-cost[hidden] { display: none; }
@@ -367,7 +370,7 @@
     .age-options label, .difficulty-options label { position: relative; cursor: pointer; }
     .profile-panel input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
     .profile-panel label span, .profile-panel button, .backup-reminder button, .quiz-panel button {
-      min-height: 46px;
+      min-height: 56px;
       padding: 8px;
       border: 2px solid #b1d5d3;
       border-radius: 10px;
@@ -446,7 +449,10 @@
         <span id="fps" hidden>– FPS</span>
       </div>
       <div class="economy-bar">
-        <div id="economy-balances" class="town-stats" aria-label="もちもの"></div>
+        <div class="economy-summary">
+          <div id="economy-balances" class="town-stats" aria-label="もちもの"></div>
+          <span id="food-short" class="town-stats" hidden>たべものが ないよ</span>
+        </div>
         <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
       </div>
     </header>
@@ -481,6 +487,12 @@
         <button type="button" data-tool="sandpit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟨</span><span><ruby>砂<rt>すな</rt></ruby>ほり場</span></button>
         <button type="button" data-tool="workbench" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛠️</span>作業台</button>
         <button type="button" data-tool="school" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏫</span>学校</button>
+        <button type="button" data-tool="farm" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌾</span>畑</button>
+        <button type="button" data-tool="fishport" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">⚓</span><ruby>漁港<rt>ぎょこう</rt></ruby></button>
+        <button type="button" data-tool="ranch" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🐄</span><ruby>牧場<rt>ぼくじょう</rt></ruby></button>
+        <button type="button" data-tool="orchard" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍎</span><ruby>果樹園<rt>かじゅえん</rt></ruby></button>
+        <button type="button" data-tool="apiary" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍯</span><ruby>養蜂場<rt>ようほうじょう</rt></ruby></button>
+        <button type="button" data-tool="flower" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌼</span>花</button>
         <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
         </div>
       </div>

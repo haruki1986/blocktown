@@ -29,10 +29,11 @@ export class Buildings {
   }
 
   place(kind, x, y, z, turns) {
-    const blocks = structureBlocks(kind, x, y, z, turns);
+    const id = 'b' + this.#nextId;
+    const blocks = structureBlocks(kind, x, y, z, turns, { id });
     if (!this.#canPlace(blocks)) return null;
 
-    const id = 'b' + this.#nextId++;
+    this.#nextId++;
     const building = { id, kind, x, y, z, turns };
     this.#putBlocks(id, blocks);
     this.#buildings.set(id, building);
@@ -45,7 +46,7 @@ export class Buildings {
 
     const { kind, x, y, z, turns } = building;
     const nextTurns = (turns + 1) % 4;
-    const blocks = structureBlocks(kind, x, y, z, nextTurns);
+    const blocks = structureBlocks(kind, x, y, z, nextTurns, { id });
     if (!this.#canPlace(blocks, id)) return false;
 
     this.#removeBlocks(building);

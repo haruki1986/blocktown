@@ -6,6 +6,7 @@ export const toolNames = {
   tower: 'ビル', shop: 'お店', park: '公園',
   sawmill: 'せいざいじょ', quarry: '石切り場', claypit: 'ねん土ほり場',
   kiln: 'かまど', sandpit: 'すなほり場', workbench: '作業台', school: '学校',
+  farm: '畑', fishport: 'ぎょこう', ranch: 'ぼくじょう', orchard: 'かじゅえん', apiary: 'ようほうじょう', flower: '花',
 };
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
@@ -26,7 +27,7 @@ function portrait(resident) {
 
 function progress({ quest, current, target, done }, itemName) {
   const { type, item, target: kind } = quest.condition;
-  const label = item ? itemName(item) : { connected: '道', bridge: 'はし', population: '人口' }[type]
+  const label = item ? itemName(item) : { connected: '道', bridge: 'はし', population: '人口', harvest: '★' }[type]
     ?? toolNames[kind];
   const detail = element('span', `${label} ${Math.min(current, target)}/${target}`, 'quest-progress');
   if (done) detail.append(element('strong', 'できた！', 'quest-done'));
@@ -86,7 +87,9 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
     if (events.length) {
       const nodes = [sender, element('p', 'ありがとう！')];
       const levelUp = events.find(event => event.type === 'levelUp');
-      if (levelUp) {
+      if (levelUp && getState().remaining === null) {
+        nodes.push(element('strong', 'ぜんぶ クリア！', 'quest-level-up'));
+      } else if (levelUp) {
         nodes.push(element('strong', `まちが レベル${levelUp.level}に なった！`, 'quest-level-up'));
         for (const tool of levelUp.unlock) {
           nodes.push(element('p', `${toolNames[tool]}が つかえるように なったよ`));
@@ -119,7 +122,7 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
   function showResident(id) {
     const entry = getState().entries.find(item => item.residentId === id);
     if (!entry) return false;
-    choose(entry.questId, false);
+    choose(entry.questId, true);
     return true;
   }
 

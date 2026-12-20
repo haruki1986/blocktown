@@ -26,6 +26,13 @@ const palettes = {
   kiln: ['#c76c49', '#9e4d3d', '#e08059', '#f1a274'],
   school: ['#f2d3a7', '#dab68d', '#ffebbf', '#ffdfad'],
   schoolRoof: ['#438f9c', '#347482', '#60a8af', '#80bbc0'],
+  furrow: ['#9b6043', '#70442f', '#ac6e4a', '#bb815c'],
+  port: ['#527e89', '#39636d', '#7098a0', '#99b6b9'],
+  fence: ['#b87d55', '#955c3c', '#ca9165', '#e4ac7a'],
+  beeBox: ['#f3eedc', '#ccc5ac', '#fffaec', '#f1c65a'],
+  flowerPink: ['#cf6293', '#ae4678', '#ee87b0', '#ffc7d7'],
+  flowerGold: ['#dda643', '#b58230', '#f5c757', '#ffe1a0'],
+  flowerBlue: ['#7279c1', '#525aa2', '#959bdf', '#c6c9f4'],
 };
 
 // Unrotated lane markings. The top of the texture faces north (-z).
@@ -159,6 +166,32 @@ function texture(kind, detail = '', entries = 0) {
     fill('#276773', 7, 4, 1, 5);
     fill('#276773', 7, 8, 4, 1);
   }
+  if (kind === 'furrow') {
+    for (const x of [1, 7, 13]) fill(colors[1], x, 0, 2, 16);
+    if (detail) {
+      for (const [x, y] of [[4, 3], [10, 4], [4, 11], [10, 12]]) {
+        fill('#73b64e', x, y, 2, 3);
+        if (detail !== 'sprout') fill('#428e54', x - 1, y + 1, 4, 2);
+        if (detail === 'ripe') fill('#f2c45c', x, y - 1, 2, 3);
+      }
+    }
+  }
+  if (detail === 'fruit') {
+    for (const [x, y] of [[2, 5], [9, 3], [11, 10], [5, 12]]) {
+      fill('#d4544c', x, y, 3, 3);
+      fill('#f29264', x, y, 1, 1);
+    }
+  }
+  if (detail === 'hive') {
+    for (const y of [3, 7, 11]) fill(colors[1], 0, y, 16, 1);
+    fill(colors[3], 0, 0, 16, 2);
+    fill('#756847', 5, 12, 6, 2);
+  }
+  if (detail === 'blossom') {
+    fill(colors[2], 5, 3, 6, 10);
+    fill(colors[2], 3, 5, 10, 6);
+    fill('#fff1a4', 6, 6, 4, 4);
+  }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -191,6 +224,9 @@ export function makeMaterials() {
   const kiln = texture('kiln', 'brick');
   const school = texture('school');
   const schoolWindow = texture('school', 'window');
+  const fence = texture('fence', 'boards');
+  const furrow = texture('furrow');
+  const crop = detail => [furrow, furrow, texture('furrow', detail), furrow, furrow, furrow];
   return {
     ground: [edge, edge, grass, soil, edge, edge],
     grass: [edge, edge, grass, soil, edge, edge],
@@ -230,6 +266,24 @@ export function makeMaterials() {
     schoolWindow: [schoolWindow, schoolWindow, school, school, schoolWindow, schoolWindow],
     schoolClock: [school, school, school, school, texture('school', 'clock'), school],
     schoolRoof: texture('schoolRoof', 'boards'),
+    farmSoil: furrow,
+    farmSprout: crop('sprout'),
+    farmLeaf: crop('leaf'),
+    farmRipe: crop('ripe'),
+    portDeck: mill,
+    portHut: texture('port', 'boards'),
+    portRoof: texture('port', 'window'),
+    ranchGrass: grass,
+    ranchPost: fence,
+    ranchRailX: fence,
+    ranchRailZ: fence,
+    orchardSoil: texture('parkGrass'),
+    orchardTrunk: texture('trunk'),
+    orchardFruit: texture('leaves', 'fruit'),
+    beeBox: texture('beeBox', 'hive'),
+    flowerPink: texture('flowerPink', 'blossom'),
+    flowerGold: texture('flowerGold', 'blossom'),
+    flowerBlue: texture('flowerBlue', 'blossom'),
   };
 }
 

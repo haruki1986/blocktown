@@ -1,13 +1,14 @@
 import { frontRoads, roadNetwork } from '../world/roads.js';
 import { footprint } from '../world/structures.js';
-import { ITEM_LIMIT, addItem } from './inventory.js';
+import { ITEM_LIMIT, addItem, pay } from './inventory.js';
 
 const placementMessages = {
   tree: '森の 近くに たててね',
   rock: '岩山の 近くに たててね',
   water: '水の 近くに たててね',
-  sand: '砂の 近くに たててね',
+  sand: 'すなの 近くに たててね',
 };
+export const roadNeeded = '道で つないでね';
 const roadKey = ({ x, y, z }) => `${x},${y},${z}`;
 const productionInterval = 10;
 const incomeInterval = 20;
@@ -16,12 +17,43 @@ export function placementProblem(kind, world, buildings, x, y, z, turns, data) {
   const near = data[kind]?.near;
   if (!near) return null;
   const cells = footprint({ kind, x, y, z, turns });
-  const resources = near.kind === 'tree'
+  return within(cells, resourcesOf(near.kind, world, buildings), near.radius) ? null : placementMessages[near.kind];
+}
+
+function resourcesOf(kind, world, buildings) {
+  return kind === 'tree'
     ? buildings.list().filter(building => building.kind === 'tree').flatMap(footprint)
-    : world.all().filter(block => block.kind === near.kind);
-  const close = cells.some(cell => resources.some(resource =>
-    Math.max(Math.abs(cell.x - resource.x), Math.abs(cell.y - resource.y), Math.abs(cell.z - resource.z)) <= near.radius));
-  return close ? null : placementMessages[near.kind];
+    : world.all().filter(block => block.kind === kind);
+}
+
+function within(cells, resources, radius) {
+  return cells.some(cell => resources.some(resource =>
+    Math.max(Math.abs(cell.x - resource.x), Math.abs(cell.y - resource.y), Math.abs(cell.z - resource.z)) <= radius));
+}
+
+function addOutputs(outputs, extra, times = 1) {
+  for (const [item, n] of Object.entries(extra)) outputs[item] = (outputs[item] ?? 0) + n * times;
+}
+
+function productionPlans(world, buildings, data, working) {
+  const list = buildings.list();
+  const flowers = list.filter(({ kind }) => kind === 'flower' || kind === 'park').map(footprint);
+  const resources = new Map();
+  return list.filter(({ id, kind }) => working.has(id) && data[kind]?.produce).map(building => {
+    const { produce, bonusNear, flowers: flowerBonus, feed } = data[building.kind];
+    const outputs = { ...produce };
+    if (bonusNear) {
+      if (!resources.has(bonusNear.kind)) resources.set(bonusNear.kind, resourcesOf(bonusNear.kind, world, buildings));
+      if (within(footprint(building), resources.get(bonusNear.kind), bonusNear.radius)) addOutputs(outputs, bonusNear.extra);
+    }
+    if (flowerBonus) {
+      const cells = footprint(building);
+      const count = flowers.filter(flower => within(cells, flower, flowerBonus.radius)).length;
+      const times = Math.min(flowerBonus.max, Math.floor(count / flowerBonus.per));
+      if (times > 0) addOutputs(outputs, flowerBonus.extra, times);
+    }
+    return { buildingId: building.id, outputs, feed };
+  });
 }
 
 export function workingSet(world, buildings, data) {
@@ -51,12 +83,15 @@ export function tick(town, world, buildings, data, seconds, working) {
   const events = [];
   if (first > last) return events;
 
-  const producers = buildings.list().filter(({ id, kind }) => working.has(id) && data[kind]?.produce);
+  const producers = productionPlans(world, buildings, data, working);
   const income = Math.floor(3 * Math.sqrt(town.residents.length));
   for (let period = first; period <= last; period++) {
-    for (const { id: buildingId, kind } of producers) {
+    for (const { buildingId, outputs, feed } of producers) {
+      const quantities = { ...outputs };
+      if (feed && Object.keys(feed.extra).some(item => (town.items[item] ?? 0) + (outputs[item] ?? 0) < ITEM_LIMIT)
+        && pay(town, feed.in)) addOutputs(quantities, feed.extra);
       let full = false;
-      for (const [item, quantity] of Object.entries(data[kind].produce)) {
+      for (const [item, quantity] of Object.entries(quantities)) {
         const n = addItem(town, item, quantity);
         if (n > 0) events.push({ type: 'produced', buildingId, item, n });
         if (town.items[item] === ITEM_LIMIT) full = true;

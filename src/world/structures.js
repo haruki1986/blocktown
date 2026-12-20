@@ -1,8 +1,18 @@
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const towerFloors = 5;
 export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
-  ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school']
+  ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school',
+    'farm', 'fishport', 'ranch', 'orchard', 'apiary', 'flower']
 ));
+
+const farmCrops = ['farmSprout', 'farmLeaf', 'farmRipe'];
+const flowerColors = ['flowerPink', 'flowerGold', 'flowerBlue'];
+
+function flowerKind(id) {
+  let color = 0;
+  for (const char of id) color = (color + char.codePointAt(0)) % flowerColors.length;
+  return flowerColors[color];
+}
 
 /** @typedef {'house'|'tree'|'tower'|'shop'|'park'|typeof NEW_BUILDING_KINDS[number]} BuildingKind */
 
@@ -12,9 +22,10 @@ export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
  * @param {number} y
  * @param {number} z
  * @param {number} turns
+ * @param {{id?: string, stage?: 0|1|2}} [options]
  * @returns {import('./world.js').Block[]}
  */
-export function structureBlocks(kind, x, y, z, turns) {
+export function structureBlocks(kind, x, y, z, turns, { id = '', stage = 0 } = {}) {
   if (!Number.isInteger(turns) || turns < 0 || turns > 3) {
     throw new RangeError('Turns must be an integer from 0 to 3');
   }
@@ -120,6 +131,44 @@ export function structureBlocks(kind, x, y, z, turns) {
           if (dz === -1) add(dx, 2, dz, 'schoolRoof');
         }
       }
+      break;
+    case 'farm':
+      for (const dz of [-1, 0, 1]) {
+        for (const dx of [-1, 0, 1]) add(dx, 0, dz, dx === 0 ? 'farmSoil' : farmCrops[stage]);
+      }
+      break;
+    case 'fishport':
+      for (const dx of [0, 1]) {
+        add(dx, 0, 0, 'portDeck');
+        add(dx, 0, -1, 'portHut');
+        add(dx, 1, -1, 'portRoof');
+      }
+      break;
+    case 'ranch': {
+      const rails = turns % 2 === 0 ? ['ranchRailX', 'ranchRailZ'] : ['ranchRailZ', 'ranchRailX'];
+      add(0, 0, 0, 'ranchGrass');
+      for (const side of [-1, 1]) {
+        add(0, 0, side, rails[0]);
+        add(side, 0, 0, rails[1]);
+        for (const dz of [-1, 1]) add(side, 0, dz, 'ranchPost');
+      }
+      break;
+    }
+    case 'orchard':
+      for (const dz of [0, -1]) {
+        for (const dx of [0, 1]) {
+          add(dx, 0, dz, 'orchardSoil');
+          if (dx + dz !== 0) continue;
+          add(dx, 1, dz, 'orchardTrunk');
+          add(dx, 2, dz, 'orchardFruit');
+        }
+      }
+      break;
+    case 'apiary':
+      add(0, 0, 0, 'beeBox');
+      break;
+    case 'flower':
+      add(0, 0, 0, flowerKind(id));
       break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);

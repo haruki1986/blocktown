@@ -85,9 +85,12 @@ function validCounts(counts, limit = Infinity) {
     isId(id) && Number.isSafeInteger(n) && n >= 0 && n <= limit);
 }
 
-function validEconomy({ money, items, crafts, made, clock }) {
+const nonNegative = value => Number.isFinite(value) && value >= 0;
+
+function validEconomy({ money, items, crafts, made, clock, growth = {}, harvested = 0, mealClock = 0 }) {
   return Number.isSafeInteger(money) && money >= 0 && validCounts(items, 200) && validCounts(made)
-    && Number.isFinite(clock) && clock >= 0
+    && nonNegative(clock) && nonNegative(harvested) && nonNegative(mealClock)
+    && isRecord(growth) && Object.entries(growth).every(([id, seconds]) => isId(id) && nonNegative(seconds))
     && Array.isArray(crafts) && crafts.every(craft => isRecord(craft)
       && isId(craft.buildingId) && isId(craft.recipeId) && Number.isFinite(craft.left) && craft.left > 0)
     && new Set(crafts.map(craft => craft.buildingId)).size === crafts.length;
@@ -132,7 +135,10 @@ export function migrate(data) {
   const open = data.open.map(quest => residentIds.has(quest.residentId)
     ? quest
     : { ...quest, residentId: null });
-  return { ...data, residents, open };
+  const buildingIds = new Set(data.buildings.map(building => building.id));
+  const growth = Object.fromEntries(Object.entries(data.growth ?? {}).filter(([id]) => buildingIds.has(id)));
+  const crafts = data.crafts.filter(craft => buildingIds.has(craft.buildingId));
+  return { ...data, residents, open, crafts, growth, harvested: data.harvested ?? 0, mealClock: data.mealClock ?? 0 };
 }
 
 /** @internal */
@@ -151,7 +157,10 @@ function copyBlock(block) {
 }
 
 /** @param {Town} town @returns {Town} */
-function copyTown({ level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock }) {
+function copyTown({
+  level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
+  growth = {}, harvested = 0, mealClock = 0,
+}) {
   return {
     level,
     cleared: [...cleared],
@@ -165,6 +174,9 @@ function copyTown({ level, cleared, open, residents, nextResidentId, river, guid
     crafts: crafts.map(craft => ({ ...craft })),
     made: { ...made },
     clock,
+    growth: { ...growth },
+    harvested,
+    mealClock,
   };
 }
 

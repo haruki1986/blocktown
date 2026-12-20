@@ -1,3 +1,6 @@
+const ranchPostWidth = 0.26;
+const ranchRailLength = 2 - ranchPostWidth;
+
 export const BLOCKS = {
   ground: { label: '地面', solid: true, placeable: false },
   grass: { label: '草', solid: true, placeable: true },
@@ -37,6 +40,24 @@ export const BLOCKS = {
   schoolWindow: { label: '学校のまど', solid: true, placeable: false },
   schoolClock: { label: '時計', solid: true, placeable: false },
   schoolRoof: { label: '学校の屋根', solid: true, placeable: false, height: 0.4 },
+  farmSoil: { label: '畑の土', solid: true, placeable: false, height: 0.13 },
+  farmSprout: { label: '畑の芽', solid: true, placeable: false, height: 0.18 },
+  farmLeaf: { label: '畑の葉', solid: true, placeable: false, height: 0.28 },
+  farmRipe: { label: '畑の実', solid: true, placeable: false, height: 0.42 },
+  portDeck: { label: '水べの木の台', solid: true, placeable: false, height: 0.25 },
+  portHut: { label: '水べの小屋', solid: true, placeable: false },
+  portRoof: { label: '小屋の屋根', solid: true, placeable: false, height: 0.28 },
+  ranchGrass: { label: 'さくの中の草', solid: true, placeable: false, height: 0.12 },
+  ranchPost: { label: 'さくのはしら', solid: true, placeable: false, width: ranchPostWidth, height: 0.59 },
+  ranchRailX: { label: 'さく', solid: true, placeable: false, width: ranchRailLength, depth: 0.16, height: 0.42 },
+  ranchRailZ: { label: 'さく', solid: true, placeable: false, width: 0.16, depth: ranchRailLength, height: 0.42 },
+  orchardSoil: { label: '木の下の草', solid: true, placeable: false },
+  orchardTrunk: { label: 'くだものの木のみき', solid: true, placeable: false, width: 0.32 },
+  orchardFruit: { label: 'くだものの木の実', solid: true, placeable: false, width: 0.88, height: 0.63 },
+  beeBox: { label: 'はちの箱', solid: true, placeable: false, width: 0.78, depth: 0.65, height: 0.74 },
+  flowerPink: { label: '花', solid: true, placeable: false, width: 0.58, height: 0.24 },
+  flowerGold: { label: '花', solid: true, placeable: false, width: 0.58, height: 0.24 },
+  flowerBlue: { label: '花', solid: true, placeable: false, width: 0.58, height: 0.24 },
 };
 
 export const MAX_HEIGHT = 18;

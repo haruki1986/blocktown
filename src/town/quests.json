@@ -336,5 +336,250 @@
       "target": "road",
       "n": 40
     }
+  },
+  {
+    "id": "q6-01",
+    "level": 6,
+    "text": "畑に ★が 出たら、タップして とって みてね。おまけが もらえるよ！",
+    "goal": "畑の ★を 1回 とる",
+    "condition": {
+      "type": "harvest",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q6-02",
+    "level": 6,
+    "text": "水の 近くの 畑は、小麦が よく 育つんだって。",
+    "goal": "畑を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "farm",
+      "n": 1
+    }
+  },
+  {
+    "id": "q6-03",
+    "level": 6,
+    "text": "川の そばに {漁|ぎょ}港を 作って、魚を とどけて ほしいな。",
+    "goal": "{漁|ぎょ}港を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "fishport",
+      "n": 1
+    }
+  },
+  {
+    "id": "q6-04",
+    "level": 6,
+    "text": "やさいの スープを 作りたいの。やさいを とどけて！",
+    "goal": "やさいを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "vegetable",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q6-05",
+    "level": 6,
+    "text": "小麦を たくさん ためて おこう。パンの もとに なるよ。",
+    "goal": "小麦を 20こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "wheat",
+      "n": 20
+    }
+  },
+  {
+    "id": "q6-06",
+    "level": 6,
+    "text": "魚を ためて、みんなで 食べよう！",
+    "goal": "魚を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "fish",
+      "n": 10
+    }
+  },
+  {
+    "id": "q6-07",
+    "level": 6,
+    "text": "畑が 2つ あったら、もっと たくさん とれるね。",
+    "goal": "畑を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "farm",
+      "n": 2
+    }
+  },
+  {
+    "id": "q7-01",
+    "level": 7,
+    "text": "小麦を かまどで やくと、パンに なるよ。",
+    "goal": "かまどで パンを 1こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "bread",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q7-02",
+    "level": 7,
+    "text": "牛と にわとりの いる {牧|ぼく}場が ほしいな。",
+    "goal": "{牧|ぼく}場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "ranch",
+      "n": 1
+    }
+  },
+  {
+    "id": "q7-03",
+    "level": 7,
+    "text": "{牧|ぼく}場の ★も とって みよう！",
+    "goal": "★を あわせて 3回 とる",
+    "condition": {
+      "type": "harvest",
+      "n": 3
+    }
+  },
+  {
+    "id": "q7-04",
+    "level": 7,
+    "text": "朝ごはんの たまごを とどけて くれる？",
+    "goal": "たまごを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "egg",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q7-05",
+    "level": 7,
+    "text": "ミルクを ためて おこう。",
+    "goal": "ミルクを 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "milk",
+      "n": 10
+    }
+  },
+  {
+    "id": "q7-06",
+    "level": 7,
+    "text": "パンを たくさん やいて、お店に ならべたいな。",
+    "goal": "パンを 5こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "bread",
+      "n": 5
+    }
+  },
+  {
+    "id": "q7-07",
+    "level": 7,
+    "text": "食べものが あると、引っこして くる 人が ふえるよ。",
+    "goal": "人口を 35人に する",
+    "condition": {
+      "type": "population",
+      "n": 35
+    }
+  },
+  {
+    "id": "q8-01",
+    "level": 8,
+    "text": "花の 近くに {養蜂|ようほう}場を 作ると、はちみつが ふえるよ。",
+    "goal": "はちみつを 5こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "honey",
+      "n": 5
+    },
+    "required": true
+  },
+  {
+    "id": "q8-02",
+    "level": 8,
+    "text": "くだものの なる {果樹|かじゅ}園が ほしいな。",
+    "goal": "{果樹|かじゅ}園を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "orchard",
+      "n": 1
+    }
+  },
+  {
+    "id": "q8-03",
+    "level": 8,
+    "text": "家の まわりに 花を うえて、きれいに しよう。",
+    "goal": "家の 近くに 花を 5こ",
+    "condition": {
+      "type": "near",
+      "target": "flower",
+      "radius": 3,
+      "n": 5
+    }
+  },
+  {
+    "id": "q8-04",
+    "level": 8,
+    "text": "くだもので ジュースを 作りたいの。くだものを とどけて！",
+    "goal": "くだものを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "fruit",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q8-05",
+    "level": 8,
+    "text": "海の 魚も とりたいな。{漁|ぎょ}港を もう 1つ！",
+    "goal": "{漁|ぎょ}港を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "fishport",
+      "n": 2
+    }
+  },
+  {
+    "id": "q8-06",
+    "level": 8,
+    "text": "はちみつパンを 作りたいの。パンを とどけて！",
+    "goal": "パンを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "bread",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q8-07",
+    "level": 8,
+    "text": "広い まちに なったね。もっと 人を よぼう！",
+    "goal": "人口を 45人に する",
+    "condition": {
+      "type": "population",
+      "n": 45
+    }
+  },
+  {
+    "id": "q8-08",
+    "level": 8,
+    "text": "★を たくさん とって、まちを ゆたかに しよう！",
+    "goal": "★を あわせて 10回 とる",
+    "condition": {
+      "type": "harvest",
+      "n": 10
+    }
   }
 ]

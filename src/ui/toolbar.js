@@ -1,14 +1,17 @@
 import { sfx } from '../audio/sfx.js';
 import { cancelCrafts, startCraft, tickCraft } from '../economy/craft.js';
+import { forgetBuilding, growFarms, growthStage, harvest, isRipe } from '../economy/farm.js';
+import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
-import { placementProblem, tick, workingSet } from '../economy/industry.js';
+import { placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
 import { decideAction, needsQuiz } from '../play/actions.js';
 import { DISTANCE_MAX, homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
 import { QuizHistory } from '../quiz/history.js';
 import { loadQuestions } from '../quiz/questions.js';
+import { ranchAnimals } from '../render/animals.js';
 import { createView } from '../render/view.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
-import { claim, expandTown, LEVELS, questStates, refill, unlockedTools } from '../town/progress.js';
+import { claim, expandTown, LEVELS, questStates, refill, remainingQuests, unlockedTools } from '../town/progress.js';
 import { moveIn, moveOut } from '../town/residents.js';
 import { nextCell, startCell } from '../town/walk.js';
 import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
@@ -27,10 +30,11 @@ const halfwayPitch = (PITCH_TOP + PITCH_SLANT) / 2;
 const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const stepTime = 1000;
 const walkInterval = 100;
-const standOffsets = [[-0.24, -0.14], [0.24, -0.14], [0, 0.24]];
+const standOffsets = [[-0.24, -0.14], [0.24, -0.14], [0, 0.24], [0.32, 0.24]];
 const sameCell = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
 const paidTools = new Set(['shop', 'park', 'tower', ...NEW_BUILDING_KINDS]);
-const economyConditions = new Set(['have', 'made', 'working']);
+const townConditions = new Set(['have', 'made', 'working', 'harvest', 'population']);
+const cropLooks = ['farmSprout', 'farmLeaf', 'farmRipe'];
 const rangeGround = new Set(['ground', 'grass', 'soil', 'rock', 'sand']);
 const economyUnavailable = 'ざいりょうの データを よみこめませんでした';
 
@@ -46,7 +50,7 @@ function validQuest({ id, level, text, goal, condition } = {}) {
   const { type, target, n, radius } = condition;
   if (type === 'bridge') return true;
   const count = Number.isInteger(n) && n > 0;
-  if (type === 'population') return count;
+  if (type === 'population' || type === 'harvest') return count;
   if (type === 'have' || type === 'made') return count && typeof condition.item === 'string' && condition.item.length > 0;
   if (!unlockedTools(level).has(target) || target === 'erase') return false;
   return type === 'connected' || ((type === 'count' || type === 'working') && count)
@@ -170,8 +174,21 @@ function bindCamera(canvas, container, view, getBounds, onTap, signal) {
   container.querySelector('#camera-home').addEventListener('click', () => moveTo(homePose(getBounds())), { signal });
 
   return {
-    focus({ x, z }) {
-      moveTo({ ...pose, target: { x, z }, distance: Math.min(pose.distance, 12) });
+    focusHome({ x, y, z }) {
+      const distance = 16;
+      const rise = y / Math.sin(pose.pitch);
+      // Bring the aim toward the viewer so the house sits above the letter.
+      const offset = distance * 0.32 / Math.sin(pose.pitch) - rise * Math.cos(pose.pitch);
+      moveTo({ ...pose, distance: distance + rise, target: {
+        x: x + Math.sin(pose.yaw) * offset,
+        z: z + Math.cos(pose.yaw) * offset,
+      } });
+    },
+    showExpansion(sea) {
+      const bounds = getBounds();
+      const next = homePose(bounds);
+      if (sea) next.target.z = bounds.z1 - 2;
+      moveTo(next);
     },
     advance(now) {
       if (!transition) return;
@@ -184,8 +201,8 @@ function bindCamera(canvas, container, view, getBounds, onTap, signal) {
   };
 }
 
-function buildingBlocks({ kind, x, y, z, turns }) {
-  return structureBlocks(kind, x, y, z, turns).map(block => ({ ...block, turns }));
+function buildingBlocks({ id, kind, x, y, z, turns }, stage) {
+  return structureBlocks(kind, x, y, z, turns, { id, stage }).map(block => ({ ...block, turns }));
 }
 
 function buildingAnchor(building) {
@@ -237,12 +254,17 @@ export function startTown(container, { profile, town, store }) {
   fps.hidden = !showFps;
 
   const { world, buildings, lastTurns: savedTurns, town: townState } = fromTownSave(town);
+  const cropStages = new Map();
   const renderWorld = {
     get bounds() { return world.bounds; },
     get: (x, y, z) => world.get(x, y, z),
     all: () => {
       const turns = new Map(buildings.list().map(building => [building.id, building.turns]));
-      return world.all().map(block => block.building ? { ...block, turns: turns.get(block.building) } : block);
+      return world.all().map(block => block.building ? {
+        ...block,
+        kind: block.kind === 'farmSprout' ? cropLooks[cropStages.get(block.building) ?? 0] : block.kind,
+        turns: turns.get(block.building),
+      } : block);
     },
   };
   let view;
@@ -283,6 +305,7 @@ export function startTown(container, { profile, town, store }) {
     unlock.map(kind => [kind, Number(level)])));
   const walkers = new Map();
   let walkVersion;
+  let walkPopulation;
   let loadingQuests = true;
   let quests = [];
   let questById = new Map();
@@ -297,7 +320,9 @@ export function startTown(container, { profile, town, store }) {
   let letterEntry;
   let rangeVersion;
   let savedClock = townState.clock;
-  const economyUI = bindEconomy(screen, { town: townState, getData: () => economy, onCraft: craft, signal });
+  const economyUI = bindEconomy(screen, {
+    town: townState, getData: () => economy, isWorking: id => working.has(id), onCraft: craft, signal,
+  });
   const questsUI = bindQuests(screen, {
     signal, getState: getQuestState, getItemName: itemName, onLetter: showQuestHome, onClaim: claimQuest,
   });
@@ -317,23 +342,38 @@ export function startTown(container, { profile, town, store }) {
     facilities = new Map(buildings.list().filter(({ kind }) => {
       const facility = economy.buildings[kind];
       return facility?.produce || facility?.station;
-    }).map(building => [building.id, { anchor: buildingAnchor(building), kind: building.kind }]));
+    }).map(building => [building.id, { anchor: buildingAnchor(building), building }]));
     return true;
   }
 
+  function syncCropLooks() {
+    let changed = false;
+    for (const [id, { building }] of facilities) {
+      if (building.kind !== 'farm') continue;
+      const stage = growthStage(townState, building, economy.buildings);
+      if (stage === (cropStages.get(id) ?? 0)) continue;
+      cropStages.set(id, stage);
+      changed = true;
+    }
+    if (changed) view.sync();
+  }
+
+  function syncAnimals() {
+    view.setAnimals(ranchAnimals(buildings.list()));
+  }
+
   function getQuestState() {
-    const { level, cleared, residents } = townState;
-    const completed = cleared.filter(id => questById.get(id)?.level === level).length;
+    const { level, residents } = townState;
     return {
-      level,
-      remaining: LEVELS[level] ? LEVELS[level].need - completed : null,
+      level: LEVELS[level] ? level : level - 1,
+      remaining: remainingQuests(townState, [...questById.values()]),
       population: residents.length,
       entries: questEntries,
       loading: loadingQuests,
     };
   }
 
-  function refreshQuests(economyChanged = false) {
+  function refreshQuests(townChanged = false) {
     const workingChanged = syncWorking();
     if (questVersion !== world.version) {
       questVersion = world.version;
@@ -342,7 +382,7 @@ export function startTown(container, { profile, town, store }) {
     const needsJudgment = townState.open.filter(entry => {
       const quest = questById.get(entry.questId);
       return quest && (judged.get(entry.questId)?.residentId !== entry.residentId
-        || ((economyChanged || workingChanged) && economyConditions.has(quest.condition.type)));
+        || ((townChanged || workingChanged) && townConditions.has(quest.condition.type)));
     });
     // A newly opened request gets a first judgment in the current version too.
     if (needsJudgment.length) {
@@ -387,10 +427,11 @@ export function startTown(container, { profile, town, store }) {
       unlocked = unlockedTools(townState.level);
       updateTools();
       if (levelUp.expand) {
-        expandTown(world, townState.river, levelUp.expand);
+        expandTown(world, townState.river, levelUp.expand, { sea: levelUp.sea });
         water.wake();
         view.sync();
         syncWalkers(performance.now());
+        camera.showExpansion(levelUp.sea);
       }
     }
     refreshQuests(true);
@@ -423,8 +464,10 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function syncWalkers(now) {
-    if (walkVersion === world.version) return;
+    const worldChanged = walkVersion !== world.version;
+    if (!worldChanged && walkPopulation === townState.residents.length) return;
     walkVersion = world.version;
+    walkPopulation = townState.residents.length;
     const homes = new Map(buildings.list().map(home => [home.id, home]));
     const occupancy = new Map();
     const present = new Set();
@@ -442,7 +485,8 @@ export function startTown(container, { profile, town, store }) {
         };
         resetWalker(person, now);
         walkers.set(resident.id, person);
-      } else if (walker.turns !== home.turns || !walker.onRoad || !onRoad(walker.cell)
+      } else if (!worldChanged) continue;
+      else if (walker.turns !== home.turns || !walker.onRoad || !onRoad(walker.cell)
         || (!sameCell(walker.cell, walker.destination)
           && !roadNeighbors(world, walker.cell.x, walker.cell.y, walker.cell.z)
             .some(cell => sameCell(cell, walker.destination)))) {
@@ -459,6 +503,7 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function walk(now) {
+    if (document.hidden) return;
     for (const walker of walkers.values()) {
       if (!walker.onRoad || now - walker.stepStart < stepTime) continue;
       walker.cell = walker.destination;
@@ -475,8 +520,8 @@ export function startTown(container, { profile, town, store }) {
       selectBuilding();
       const home = walkers.get(entry.residentId)?.home;
       if (home) {
-        const [x, , z] = buildingAnchor(home);
-        camera.focus({ x, z });
+        const [x, y, z] = buildingAnchor(home);
+        camera.focusHome({ x, y, z });
       }
     }
     refreshMarkers();
@@ -484,11 +529,14 @@ export function startTown(container, { profile, town, store }) {
 
   function refreshMarkers() {
     const signs = new Map();
-    for (const [id, { anchor, kind }] of facilities) {
-      const { produce } = economy.buildings[kind];
-      if (!working.has(id)) signs.set(id, { anchor, text: '道で つないでね' });
+    for (const [id, { anchor, building }] of facilities) {
+      const [x, y, z] = anchor;
+      const raised = [x, y + 0.55, z];
+      const { produce } = economy.buildings[building.kind];
+      if (isRipe(townState, building, economy.buildings)) signs.set(id, { anchor: raised, text: '★', kind: 'ripe' });
+      else if (!working.has(id)) signs.set(id, { anchor: raised, text: roadNeeded });
       else if (produce && Object.keys(produce).some(item => townState.items[item] === ITEM_LIMIT)) {
-        signs.set(id, { anchor, text: 'いっぱい' });
+        signs.set(id, { anchor: raised, text: 'いっぱい' });
       }
     }
     const home = letterEntry && walkers.get(letterEntry.residentId)?.home;
@@ -523,7 +571,7 @@ export function startTown(container, { profile, town, store }) {
     turnButton.hidden = !point;
     if (!point) return;
     turnButton.style.left = `clamp(32px, ${point.x}px, calc(100% - 32px))`;
-    turnButton.style.top = `clamp(64px, ${point.y}px, 100%)`;
+    turnButton.style.top = `clamp(64px, ${point.y}px, calc(100% - 64px))`;
   }
 
   function changed(blocks, direction, sound) {
@@ -547,7 +595,7 @@ export function startTown(container, { profile, town, store }) {
     }
     const problem = economy && placementProblem(kind, world, buildings, x, y, z, turns, economy.buildings);
     if (problem) {
-      placementBlocked(problem.replace('砂', 'すな'));
+      placementBlocked(problem);
       return false;
     }
     const cost = buildingCost(kind);
@@ -575,6 +623,7 @@ export function startTown(container, { profile, town, store }) {
       moveIn(townState, building);
       refill(townState, quests);
     }
+    if (kind === 'ranch') syncAnimals();
     changed(buildingBlocks(building), 'in', 'place');
     selectBuilding(building);
   }
@@ -601,11 +650,27 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function craft(building, recipe) {
+    if (!working.has(building.id)) return roadNeeded;
     const error = startCraft(townState, building.id, recipe, economy.names);
     if (error) return error;
     refreshQuests(true);
     save();
     return null;
+  }
+
+  function collectHarvest(building) {
+    const bonus = harvest(townState, building, economy.buildings);
+    if (!bonus) return false;
+    const label = Object.entries(bonus).filter(([, n]) => n > 0)
+      .map(([item, n]) => `${itemName(item)} +${n}`).join('、');
+    const now = performance.now();
+    view.markers.showDelivery(label || 'いっぱい', buildingAnchor(building), now);
+    syncCropLooks();
+    refreshQuests(true);
+    selectBuilding(building);
+    sfx.play('claim');
+    save();
+    return true;
   }
 
   function refundBuilding(building) {
@@ -620,6 +685,8 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function tap(x, y) {
+    const star = tool !== 'erase' && facilities.get(view.pickHarvest(x, y))?.building;
+    if (star && collectHarvest(star)) return;
     const residentId = view.pickResident(x, y);
     if (residentId && questsUI.showResident(residentId)) {
       selectBuilding();
@@ -627,6 +694,7 @@ export function startTown(container, { profile, town, store }) {
     }
     const hit = view.pick(x, y);
     const target = hit && buildings.at(hit.x, hit.y, hit.z);
+    if (tool !== 'erase' && target && economy && collectHarvest(target)) return;
     if (tool !== 'erase' && target && economy?.buildings[target.kind]?.station) {
       selectBuilding(target);
       economyUI.showCraft(target);
@@ -668,6 +736,10 @@ export function startTown(container, { profile, town, store }) {
           break;
         }
         if (!buildings.remove(action.id)) break;
+        const stage = cropStages.get(building.id);
+        cropStages.delete(building.id);
+        forgetBuilding(townState, building.id);
+        if (building.kind === 'ranch') syncAnimals();
         refundBuilding(building);
         if (building.kind === 'house') {
           const leaving = moveOut(townState, building.id);
@@ -676,7 +748,7 @@ export function startTown(container, { profile, town, store }) {
           }
           refill(townState, quests);
         }
-        changed(buildingBlocks(building), 'out', 'erase');
+        changed(buildingBlocks(building, stage), 'out', 'erase');
         break;
       }
     }
@@ -687,7 +759,7 @@ export function startTown(container, { profile, town, store }) {
     const { kind, x, y, z, turns } = selectedBuilding;
     const problem = economy && placementProblem(kind, world, buildings, x, y, z, (turns + 1) % 4, economy.buildings);
     if (problem) {
-      placementBlocked(problem.replace('砂', 'すな'));
+      placementBlocked(problem);
       return;
     }
     if (!buildings.rotate(selectedBuilding.id)) {
@@ -718,6 +790,7 @@ export function startTown(container, { profile, town, store }) {
   }
 
   syncWalkers(performance.now());
+  syncAnimals();
   refreshQuests();
   updateTools();
   if (!townState.guideShown) {
@@ -757,14 +830,25 @@ export function startTown(container, { profile, town, store }) {
     if (document.hidden) return;
     const savePeriod = Math.floor(townState.clock / 10);
     const events = tick(townState, world, buildings, economy.buildings, 1, working);
-    const crafted = tickCraft(townState, economy.recipes, 1);
+    const crafted = tickCraft(townState, economy.recipes, 1, working);
+    const ripe = growFarms(townState, buildings, economy.buildings, 1, working);
+    const meals = tickFood(townState, buildings, economy.items, 1);
     const now = performance.now();
     for (const { type, buildingId, item, n } of events) {
       if (type !== 'produced') continue;
       const { anchor } = facilities.get(buildingId);
       view.markers.showDelivery(`${economy.items.get(item).icon}+${n}`, anchor, now);
     }
-    const changed = crafted.length > 0 || events.some(event => event.type !== 'full');
+    const arrivals = new Set(meals.filter(event => event.type === 'movedIn').flatMap(event => event.residentIds));
+    if (arrivals.size) {
+      syncWalkers(now);
+      refill(townState, quests);
+      const names = townState.residents.filter(({ id }) => arrivals.has(id)).map(({ name }) => `${name}さん`);
+      notices.show(`${names.join('、')}が ひっこして きたよ`);
+    }
+    syncCropLooks();
+    const changed = crafted.length > 0 || meals.length > 0 || ripe.length > 0
+      || events.some(event => event.type !== 'full');
     if (changed) refreshQuests(true);
     else economyUI.update(buildingCost(tool), questEntries);
     if (changed || Math.floor(townState.clock / 10) !== savePeriod) save();
@@ -795,6 +879,7 @@ export function startTown(container, { profile, town, store }) {
     economyLoading = false;
     if (!economy) return;
     refreshQuests(true);
+    syncCropLooks();
     updateEconomyTimer();
   }
   void openEconomy();

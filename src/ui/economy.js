@@ -1,3 +1,6 @@
+import { recipesFor } from '../economy/craft.js';
+import { foodCount, foodVisible } from '../economy/food.js';
+import { roadNeeded } from '../economy/industry.js';
 import { missing } from '../economy/inventory.js';
 import { appendRuby, plainRuby } from '../quiz/ruby.js';
 import { itemLevel } from '../town/progress.js';
@@ -16,13 +19,15 @@ export async function loadEconomy(fetchJson, paidTools) {
     throw new TypeError('Invalid economy data');
   }
   const byId = new Map(items.map(item => [item.id, item]));
-  const counts = (list, allowMoney = false) => record(list) && Object.keys(list).length > 0
+  const counts = (list, { allowMoney = false, allowEmpty = false } = {}) =>
+    record(list) && (allowEmpty || Object.keys(list).length > 0)
     && Object.entries(list).every(([id, n]) => (byId.has(id) || (allowMoney && id === 'money'))
       && Number.isSafeInteger(n) && n > 0);
   const validBuilding = kind => {
     const building = buildings[kind];
     return building && typeof building.name === 'string' && Number.isInteger(building.level)
-      && counts(building.cost, true) && (!building.produce || counts(building.produce));
+      && counts(building.cost, { allowMoney: true, allowEmpty: kind === 'flower' })
+      && (!building.produce || counts(building.produce));
   };
   if (byId.size !== items.length || ![...paidTools].every(validBuilding)
     || !items.every(item => validBuilding(item.source))
@@ -53,8 +58,9 @@ function button(text, onClick) {
   return node;
 }
 
-export function bindEconomy(screen, { town, getData, onCraft, signal }) {
+export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal }) {
   const balances = screen.querySelector('#economy-balances');
+  const foodShort = screen.querySelector('#food-short');
   const costs = screen.querySelector('#building-cost');
   const inventory = screen.querySelector('#inventory-open');
   const dialog = screen.querySelector('#economy-panel');
@@ -179,9 +185,11 @@ export function bindEconomy(screen, { town, getData, onCraft, signal }) {
     const { buildingId, buttons, status } = craftView;
     const job = town.crafts.find(craft => craft.buildingId === buildingId);
     const recipe = job && getData().recipes.find(recipe => recipe.id === job.recipeId);
-    const message = recipe ? `${plainRuby(recipe.name)}を 作って いるよ　あと${Math.ceil(job.left)}びょう` : '';
+    const connected = isWorking(buildingId);
+    const message = !connected ? roadNeeded
+      : recipe ? `${plainRuby(recipe.name)}を 作って いるよ　あと${Math.ceil(job.left)}びょう` : '';
     if (status.textContent !== message) status.textContent = message;
-    for (const create of buttons) create.disabled = Boolean(job);
+    for (const create of buttons) create.disabled = !connected || Boolean(job);
   }
 
   function showCraft(building) {
@@ -189,9 +197,8 @@ export function bindEconomy(screen, { town, getData, onCraft, signal }) {
     const status = element('p');
     status.setAttribute('role', 'status');
     const buttons = [];
-    const cards = recipes.filter(recipe => recipe.station === building.kind
-      && buildings[recipe.station].level <= town.level
-      && Object.keys(recipe.in).every(id => itemLevel(id, buildings, recipes) <= town.level))
+    const cards = recipesFor(building.kind, town.level, recipes, buildings)
+      .filter(recipe => Object.keys(recipe.in).every(id => itemLevel(id, buildings, recipes) <= town.level))
       .map(recipe => {
         const card = recipeCard(recipe);
         const create = button('つくる', () => {
@@ -226,10 +233,18 @@ export function bindEconomy(screen, { town, getData, onCraft, signal }) {
     const shown = [...(data?.items.keys() ?? [])].filter(id => relevant.has(id));
     const current = shown.map(id => [id, town.items[id] ?? 0]);
     const shortages = new Map(missing(town, cost).map(({ item, need }) => [item, need]));
-    const version = JSON.stringify([town.money, current, cost, [...shortages]]);
+    const food = data && foodVisible(town) ? foodCount(town, data.items) : null;
+    const version = JSON.stringify([town.money, food, current, cost, [...shortages]]);
     if (version !== summaryVersion) {
       summaryVersion = version;
-      balances.replaceChildren(token('money', town.money), ...current.map(([id, n]) => token(id, n)));
+      const balanceTokens = [token('money', town.money)];
+      if (food !== null) {
+        const total = element('span', `🍞 計${food}`);
+        total.setAttribute('aria-label', `食べもの ${food}こ`);
+        balanceTokens.push(total);
+      }
+      balances.replaceChildren(...balanceTokens, ...current.map(([id, n]) => token(id, n)));
+      foodShort.hidden = food === null || food !== 0;
       costs.replaceChildren(...Object.entries(cost).map(([id, n]) => {
         const part = token(id, n);
         const need = shortages.get(id);
