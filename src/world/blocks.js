@@ -85,6 +85,20 @@ export const BLOCKS = {
   leveeBank: { label: '{堤防|ていぼう}', solid: true, placeable: false },
   pondRim: { label: '遊水地の 石の ふち', solid: true, placeable: false, height: 0.3 },
   pondWater: { label: '遊水地の 水面', solid: true, placeable: false, height: 0.12 },
+  hospitalWall: { label: '病院の かべ', solid: true, placeable: false },
+  hospitalDoor: { label: '病院の 入り口', solid: true, placeable: false },
+  hospitalRoof: { label: '病院の 屋根', solid: true, placeable: false, height: 0.24 },
+  hospitalSign: { label: '病院の かんばん', solid: true, placeable: false, height: 0.45 },
+  purifierTank: { label: '{浄水場|じょうすいじょう}の 池', solid: true, placeable: false, height: 0.32, width: 0.94 },
+  purifierBase: { label: '{浄水場|じょうすいじょう}の 台', solid: true, placeable: false, height: 0.16 },
+  purifierHut: { label: '{浄水場|じょうすいじょう}の 小屋', solid: true, placeable: false },
+  thermalWall: { label: '火力発電所の かべ', solid: true, placeable: false },
+  thermalRoof: { label: '火力発電所の 屋根', solid: true, placeable: false, height: 0.28 },
+  thermalChimneyBase: { label: 'えんとつの 下', solid: true, placeable: false, width: 0.46 },
+  thermalChimney: { label: 'えんとつの 上', solid: true, placeable: false, width: 0.46, height: 0.78 },
+  solarPanel: { label: '太陽光パネル', solid: true, placeable: false, width: 0.94, height: 0.55 },
+  windPost: { label: '風車の はしら', solid: true, placeable: false, width: 0.16 },
+  windRotor: { label: '風車の はね', solid: true, placeable: false, height: 0.74 },
 };
 
 export const MAX_HEIGHT = 18;

@@ -7,11 +7,15 @@ import { METRIC_TARGET } from '../town/metrics.js';
 import { itemLevel } from '../town/progress.js';
 
 const money = { icon: '💰', name: 'お金' };
-export const metricNames = { trash: 'ゴミ', traffic: '道の こみぐあい', flood: '大雨の あぶなさ' };
+export const metricNames = {
+  trash: 'ゴミ', traffic: '道の こみぐあい', flood: '大雨の あぶなさ',
+  sick: '病気', power: '電気の たりない 分',
+};
 const metricHelp = {
   trash: {
     icon: '🗑',
-    sources: { people: '人の くらし', shops: 'お店', production: 'ものを 作る たてもの' },
+    voice: 'ゴミが 道に あふれそう',
+    sources: { people: '人の くらし', shops: 'お店', production: 'ものを 作る たてもの', smoke: 'けむり' },
     options: [
       ['gomibako', '少ない お金で おける。', '近くの ゴミだけ へらせる。'],
       ['collection', '広い はんいの ゴミを へらせる。', 'まちと 道で つなぐ ひつようが ある。'],
@@ -20,6 +24,7 @@ const metricHelp = {
   },
   traffic: {
     icon: '🚗',
+    voice: '道が こんで こまるよ',
     sources: { people: '人の お出かけ', facilities: 'お店や しごとの たてもの', noRoad: '前に 道が ない 家や たてもの' },
     options: [
       ['road', '道を 2マスずつ よこに ならべると、車が 通りやすく なる。', '道を ならべる 分、土地を 使う。'],
@@ -29,6 +34,7 @@ const metricHelp = {
   },
   flood: {
     icon: '🌊',
+    voice: '大雨が しんぱいだな',
     sources: { low: '川や 海の 近くの ひくい ところの たてもの' },
     options: [
       ['levee', 'たてやすい。', '川ぞいに 長く いる。'],
@@ -38,7 +44,40 @@ const metricHelp = {
       [null, '台風の 風から 守る。', '大雨には きかない。', '木を ならべる'],
     ],
   },
+  sick: {
+    icon: '🤧',
+    voice: 'せきが 出る 人が 多いよ',
+    sources: { people: '人の くらし', trash: 'ゴミ', water: 'きれいな 水が たりない' },
+    options: [
+      ['hospital', 'よく きく。', 'お金が たくさん いる。'],
+      ['purifier', 'きれいな 水が とどく。', '水の そばに しか たてられない。'],
+      ['park', 'ゴミや 気もちにも いい。', '少しずつしか きかない。'],
+    ],
+  },
+  power: {
+    icon: '⚡',
+    voice: '夜 あかりが つかないよ',
+    sources: { need: '家や お店・しせつが 電気を つかう' },
+    options: [
+      ['thermal', '天気に かかわらず 作れる。', 'けむりで ゴミが ふえる。'],
+      ['solar', 'けむりが 出ない。', '晴れの 日しか たくさん 作れない。'],
+      ['windmill', '高い ところや 水の そばで よく 回る。', '1つで 作れる {量|りょう}が 少ない。'],
+    ],
+  },
 };
+
+export function metricFace(name, value) {
+  const calm = name === 'power' ? value === 0 : value < METRIC_TARGET;
+  return calm ? '😊' : value < 2 * METRIC_TARGET ? '😐' : '😟';
+}
+
+export function workText(workplace) {
+  return workplace ? `${workplace}で はたらく` : 'まちの しごとを して いる';
+}
+
+export function townVoiceText(metric, resident, workplace) {
+  return resident ? `${resident.name}さん（${workText(workplace)}）「${metricHelp[metric].voice}」` : '';
+}
 
 const seasonNames = { spring: '🌸 春', summer: '🌻 夏', autumn: '🍁 秋', winter: '⛄ 冬' };
 const weatherIcons = { sunny: '☀️', cloudy: '☁️', rain: '🌧️', snow: '❄️', heavy: '⛈️', typhoon: '🌀' };
@@ -115,7 +154,7 @@ function button(text, onClick) {
   return node;
 }
 
-export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal }) {
+export function bindEconomy(screen, { town, getData, getTownVoice, isWorking, onCraft, signal }) {
   const balances = screen.querySelector('#economy-balances');
   const metricBar = screen.querySelector('#town-metrics');
   const metricButtons = [...metricBar.querySelectorAll('[data-metric]')];
@@ -165,18 +204,39 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
 
   function updateMetricPage() {
     if (!metricView || !dialog.open) return;
-    const { name, current, reasons } = metricView;
+    const { name, current, reasons, power } = metricView;
     current.textContent = `いまの 数字 ${metricValues[name]}`;
     const ranked = Object.entries(metricSources[name])
-      .filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      .filter(([source, weight]) => weight > 0 && Object.hasOwn(metricHelp[name].sources, source))
+      .sort((a, b) => b[1] - a[1]).slice(0, 3);
     reasons.replaceChildren(...(ranked.length
       ? ranked.map(([source]) => element('li', metricHelp[name].sources[source]))
       : [element('li', '今は ふえる もとは ないよ')]));
+    if (name === 'power') {
+      const { made, need } = metricSources.power;
+      power.textContent = `いま 作って いる 電気 ${made}／いる 電気 ${need}`;
+    }
+    updateTownVoice();
+  }
+
+  function updateTownVoice() {
+    if (!metricView || !dialog.open) return;
+    const { name, voice, quote } = metricView;
+    const text = getTownVoice(name);
+    if (text === metricView.voiceText) return;
+    metricView.voiceText = text;
+    voice.hidden = !text;
+    quote.replaceChildren();
+    appendRuby(quote, text);
   }
 
   function showMetric(name) {
     const current = element('strong');
     const reasons = element('ol', '', 'metric-sources');
+    const power = element('p');
+    const quote = element('p');
+    const voice = element('section');
+    voice.append(element('h3', 'まちの 声'), quote);
     const options = metricHelp[name].options.map(([kind, good, weak, title]) => {
       const card = element('section', '', 'economy-card');
       const label = title ?? (kind === 'road' ? '2{列|れつ}の 道' : getData().buildings[kind].name);
@@ -184,10 +244,10 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
         element('p', `よわい ところ　${weak}`));
       return card;
     });
-    page(metricNames[name], current, element('p', `めあて ${METRIC_TARGET}より 下`),
-      element('h3', 'どうして ふえるの？'), reasons,
-      element('h3', 'どんな {対策|たいさく}が ある？'), ...options);
-    metricView = { name, current, reasons };
+    page(metricNames[name], current, element('p', name === 'power' ? 'めあて 0' : `めあて ${METRIC_TARGET}より 下`),
+      element('h3', name === 'power' ? 'どうして たりないの？' : 'どうして ふえるの？'), reasons,
+      ...(name === 'power' ? [power] : []), element('h3', 'どんな {対策|たいさく}が ある？'), ...options, voice);
+    metricView = { name, current, reasons, power, voice, quote };
     updateMetricPage();
   }
 
@@ -201,13 +261,14 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
       const value = values?.[name];
       node.hidden = value === undefined || !visible.includes(name);
       if (node.hidden) continue;
-      const face = value < METRIC_TARGET ? '😊' : value < 2 * METRIC_TARGET ? '😐' : '😟';
+      const face = metricFace(name, value);
       const text = `${metricHelp[name].icon} ${value} ${face}`;
       if (node.textContent === text) continue;
       node.textContent = text;
       node.setAttribute('aria-label', `${metricNames[name]} ${value} ${face}`);
     }
     if (changed) updateMetricPage();
+    else updateTownVoice();
   }
 
   function amounts(list) {

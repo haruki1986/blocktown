@@ -4,7 +4,8 @@ export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
   ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school',
     'farm', 'fishport', 'ranch', 'orchard', 'apiary', 'flower',
     'mine', 'brickworks', 'glassworks', 'bakery', 'saltpan',
-    'gomibako', 'collection', 'recycle', 'busstop', 'signal', 'levee', 'pond']
+    'gomibako', 'collection', 'recycle', 'busstop', 'signal', 'levee', 'pond',
+    'hospital', 'purifier', 'thermal', 'solar', 'windmill']
 ));
 
 const farmCrops = ['farmSprout', 'farmLeaf', 'farmRipe'];
@@ -236,6 +237,38 @@ export function structureBlocks(kind, x, y, z, turns, { id = '', stage = 0 } = {
           add(dx, 0, dz, dx === 0 && dz === 0 ? 'pondWater' : 'pondRim');
         }
       }
+      break;
+    case 'hospital':
+      for (const dz of [0, -1]) {
+        for (const dx of [-1, 0, 1]) {
+          add(dx, 0, dz, dz === 0 && dx === 0 ? 'hospitalDoor' : 'hospitalWall');
+          add(dx, 1, dz, dz === 0 && dx === 0 ? 'hospitalSign' : 'hospitalRoof');
+        }
+      }
+      break;
+    case 'purifier':
+      add(0, 0, 0, 'purifierTank');
+      add(1, 0, 0, 'purifierBase');
+      add(0, 0, -1, 'purifierBase');
+      add(1, 0, -1, 'purifierHut');
+      add(1, 1, -1, 'hospitalRoof');
+      break;
+    case 'thermal':
+      for (const dz of [-1, 0, 1]) {
+        for (const dx of [-1, 0, 1]) {
+          add(dx, 0, dz, 'thermalWall');
+          add(dx, 1, dz, dx === 1 && dz === -1 ? 'thermalChimneyBase' : 'thermalRoof');
+        }
+      }
+      add(1, 2, -1, 'thermalChimneyBase');
+      add(1, 3, -1, 'thermalChimney');
+      break;
+    case 'solar':
+      add(0, 0, 0, 'solarPanel');
+      break;
+    case 'windmill':
+      for (let dy = 0; dy < 3; dy++) add(0, dy, 0, 'windPost');
+      add(0, 3, 0, 'windRotor');
       break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);

@@ -1,5 +1,8 @@
-export function pickQuestion(questions, { level, subject, history, exclude }, rand = Math.random) {
-  const candidates = questions.filter(q => q.level === level && q.subject === subject && q.id !== exclude);
+export function pickQuestion(questions, { level, subject, history, exclude, scene }, rand = Math.random) {
+  const atLevel = questions.filter(q => q.level === level);
+  const inScene = scene ? atLevel.filter(q => q.scene === scene) : [];
+  const pool = inScene.length > 0 ? inScene : atLevel.filter(q => q.subject === subject);
+  const candidates = pool.filter(q => q.id !== exclude);
   if (candidates.length === 0) return null;
 
   const seen = new Set(history.seen);

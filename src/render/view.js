@@ -38,6 +38,25 @@ function makeRampGeometry(flatApproach = false) {
   return geometry;
 }
 
+function makeWindRotor() {
+  const shape = new THREE.Shape();
+  const blade = [[0.09, -0.07], [0.48, -0.09], [0.45, 0.12], [0.10, 0.10]];
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.PI * (0.5 + 2 * i / 3);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (const [j, [x, y]] of blade.entries()) {
+      const px = x * cos - y * sin;
+      const py = x * sin + y * cos;
+      if (i === 0 && j === 0) shape.moveTo(px, py);
+      else shape.lineTo(px, py);
+    }
+  }
+  shape.closePath();
+  // Align the hub with the top of the post in the cell below.
+  return new THREE.ShapeGeometry(shape).translate(0, -0.5, 0);
+}
+
 export function createView(canvas, world) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -45,6 +64,11 @@ export function createView(canvas, world) {
   const geometry = new THREE.BoxGeometry();
   const rampGeometry = makeRampGeometry();
   const turningRampGeometry = makeRampGeometry(true);
+  const shapedBlocks = {
+    purifierTank: new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
+    solarPanel: new THREE.BoxGeometry(1, 0.12, 1).rotateX(Math.PI / 6).scale(1, 1.64, 1),
+    windRotor: makeWindRotor(),
+  };
   const materials = makeMaterials();
   const batches = new Map();
   const appearing = new Map();
@@ -221,7 +245,7 @@ export function createView(canvas, world) {
       let materialKey = road ? `road:${road.shape}` : block.kind;
       if (hasSideEntries) materialKey += `:${road.entries}`;
       if (!batches.has(materialKey)) {
-        let batchGeometry = isRamp ? rampGeometry : geometry;
+        let batchGeometry = isRamp ? rampGeometry : (shapedBlocks[block.kind] ?? geometry);
         if (hasSideEntries) batchGeometry = turningRampGeometry;
         batches.set(materialKey, { entries: [], geometry: batchGeometry });
       }
@@ -399,6 +423,7 @@ export function createView(canvas, world) {
       material.dispose();
     }
     geometry.dispose();
+    for (const shape of Object.values(shapedBlocks)) shape.dispose();
     rampGeometry.dispose();
     turningRampGeometry.dispose();
     renderer.dispose();

@@ -125,10 +125,11 @@ function copyWeather(weather) {
   };
 }
 
-function validEconomy({ money, items, crafts, made, clock, growth = {}, harvested = 0, mealClock = 0 }) {
+function validEconomy({ money, items, crafts, made, clock, growth = {}, harvested = 0, mealClock = 0, workCarry = {} }) {
   return Number.isSafeInteger(money) && money >= 0 && validCounts(items, 200) && validCounts(made)
     && nonNegative(clock) && nonNegative(harvested) && nonNegative(mealClock)
     && isRecord(growth) && Object.entries(growth).every(([id, seconds]) => isId(id) && nonNegative(seconds))
+    && isRecord(workCarry) && Object.entries(workCarry).every(([id, amount]) => isId(id) && nonNegative(amount))
     && Array.isArray(crafts) && crafts.every(craft => isRecord(craft)
       && isId(craft.buildingId) && isId(craft.recipeId) && Number.isFinite(craft.left) && craft.left > 0)
     && new Set(crafts.map(craft => craft.buildingId)).size === crafts.length;
@@ -195,6 +196,7 @@ export function migrate(data) {
     recur: data.recur === undefined ? createRecurringIssue() : { ...data.recur },
     weather: data.weather === undefined ? createWeather() : copyWeather(data.weather),
     broken: [...(data.broken ?? [])],
+    workCarry: Object.fromEntries(Object.entries(data.workCarry ?? {}).filter(([id]) => buildingIds.has(id))),
   };
 }
 
@@ -217,7 +219,7 @@ function copyBlock(block) {
 function copyTown({
   level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
   growth = {}, harvested = 0, mealClock = 0, pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0,
-  recur = createRecurringIssue(), weather = createWeather(), broken = [],
+  recur = createRecurringIssue(), weather = createWeather(), broken = [], workCarry = {},
 }) {
   return {
     level,
@@ -243,6 +245,7 @@ function copyTown({
     recur: { ...recur },
     weather: copyWeather(weather),
     broken: [...broken],
+    workCarry: { ...workCarry },
   };
 }
 

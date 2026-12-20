@@ -18,6 +18,8 @@ export const LEVELS = {
   13: { need: 4, unlock: ['gomibako', 'collection', 'recycle'] },
   14: { need: 4, unlock: ['busstop', 'signal'] },
   15: { need: 4, unlock: ['levee', 'pond'] },
+  16: { need: 4, unlock: ['hospital', 'purifier'] },
+  17: { need: 4, unlock: ['thermal', 'solar', 'windmill'] },
 };
 
 export function unlockedTools(level) {

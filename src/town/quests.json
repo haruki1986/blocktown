@@ -1145,6 +1145,165 @@
     }
   },
   {
+    "id": "q16-01",
+    "level": 16,
+    "required": true,
+    "text": "かぜを ひく 人が ふえて いるみたい。上の 🤧 を おして みてね。",
+    "goal": "病気を 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "sick",
+      "below": 30
+    }
+  },
+  {
+    "id": "q16-02",
+    "level": 16,
+    "text": "けがや 病気を みて もらえる 場所が ほしいな。",
+    "goal": "病院を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "hospital",
+      "n": 1
+    }
+  },
+  {
+    "id": "q16-03",
+    "level": 16,
+    "text": "きれいな 水が のみたいな。",
+    "goal": "{浄水場|じょうすいじょう}を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "purifier",
+      "n": 1
+    }
+  },
+  {
+    "id": "q16-04",
+    "level": 16,
+    "text": "公園で 体を うごかすと 元気に なるよ。",
+    "goal": "公園を 5つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 5
+    }
+  },
+  {
+    "id": "q16-05",
+    "level": 16,
+    "text": "病院の まどに ガラスが いるの。とどけて くれる？",
+    "goal": "ガラスを 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "glass",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q16-06",
+    "level": 16,
+    "text": "ゴミが 少ないと、病気も へるんだって。",
+    "goal": "ゴミを 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 20
+    }
+  },
+  {
+    "id": "q16-07",
+    "level": 16,
+    "text": "やきたての パンを みんなに くばりたいな。",
+    "goal": "パンを 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "bread",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q17-01",
+    "level": 17,
+    "required": true,
+    "text": "電気が たりなくて、まちの あかりが つかないよ。上の ⚡ を おして みてね。",
+    "goal": "電気の たりない 分を 0に する",
+    "condition": {
+      "type": "metric",
+      "name": "power",
+      "below": 1
+    }
+  },
+  {
+    "id": "q17-02",
+    "level": 17,
+    "text": "お日さまの 光で 電気を 作ろう。",
+    "goal": "太陽光パネルを 4つ 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "solar",
+      "n": 4
+    }
+  },
+  {
+    "id": "q17-03",
+    "level": 17,
+    "text": "風が 強い 高い ところに 風車を たてよう。",
+    "goal": "風車を 2つ 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "windmill",
+      "n": 2
+    }
+  },
+  {
+    "id": "q17-04",
+    "level": 17,
+    "text": "火力発電所が あれば、雨の 日も あんしんだね。",
+    "goal": "火力発電所を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "thermal",
+      "n": 1
+    }
+  },
+  {
+    "id": "q17-05",
+    "level": 17,
+    "text": "風車の はねを 作るのに 鉄が いるの。とどけて くれる？",
+    "goal": "鉄を 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q17-06",
+    "level": 17,
+    "text": "電気を 作っても、けむりで ゴミが ふえないように したいな。",
+    "goal": "ゴミを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 30
+    }
+  },
+  {
+    "id": "q17-07",
+    "level": 17,
+    "text": "みんなが 元気な まちに したいな。",
+    "goal": "病気を 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "sick",
+      "below": 20
+    }
+  },
+  {
     "id": "r-trash",
     "recur": "trash",
     "text": "また ゴミが ふえて きたよ。ゴミばこや {収集所|しゅうしゅうじょ}を ふやして みようか。",
@@ -1174,6 +1333,28 @@
     "condition": {
       "type": "metric",
       "name": "flood",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-sick",
+    "recur": "sick",
+    "text": "また 病気の 人が ふえて きたよ。病院や 公園を 見なおして みようか。",
+    "goal": "病気を 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "sick",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-power",
+    "recur": "power",
+    "text": "また 電気が たりなく なって きたよ。天気が わるい 日の ことも 考えて みようか。",
+    "goal": "電気の たりない 分を 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "power",
       "below": 30
     }
   }

@@ -43,6 +43,9 @@ const palettes = {
   civicWall: ['#e3e3d5', '#c4c8bc', '#f2f1e1', '#fff9eb'],
   collectionBlue: ['#377eb9', '#2c6298', '#5a9bd1', '#8ac1ea'],
   recycleGreen: ['#43895c', '#336e4a', '#69aa72', '#94c58c'],
+  hospitalWhite: ['#f6f8f2', '#dce5df', '#ffffff', '#f0fff9'],
+  thermalGray: ['#8d9198', '#68707a', '#aab0b7', '#c7ccd1'],
+  solarNavy: ['#263967', '#19294e', '#395485', '#6785ae'],
   trafficMetal: ['#455969', '#334755', '#627988', '#8499a1'],
 };
 
@@ -255,6 +258,17 @@ function texture(kind, detail = '', entries = 0) {
     fill('#287953', 6, 9, 2, 4);
     fill('#287953', 4, 10, 2, 2);
   }
+  if (detail === 'hospitalSign') {
+    fill('#347b55', 0, 0, 16, 16);
+    fill('#e3f4d8', 8, 2, 4, 3);
+    fill('#e3f4d8', 6, 5, 6, 3);
+    fill('#e3f4d8', 4, 8, 6, 3);
+    fill('#e3f4d8', 3, 11, 3, 2);
+  }
+  if (detail === 'solarCells') {
+    for (const x of [0, 5, 10, 15]) fill(colors[3], x, 0, 1, 16);
+    for (const y of [0, 5, 10, 15]) fill(colors[3], 0, y, 16, 1);
+  }
   if (detail === 'busstopEdge') {
     fill('#25788b', 0, 0, 16, 16);
     fill('#fff4cf', 1, 4, 14, 6);
@@ -315,6 +329,11 @@ export function makeMaterials() {
   const busstopEdge = texture('collectionBlue', 'busstopEdge');
   const trafficMetal = texture('trafficMetal');
   const signalLights = texture('trafficMetal', 'signalLights');
+  const hospitalWhite = texture('hospitalWhite');
+  const hospitalSign = texture('recycleGreen', 'hospitalSign');
+  const thermalGray = texture('thermalGray');
+  const thermalChimney = texture('thermalGray', 'brick');
+  const solarNavy = texture('solarNavy');
   return {
     ground: [edge, edge, grass, soil, edge, edge],
     grass: [edge, edge, grass, soil, edge, edge],
@@ -399,6 +418,20 @@ export function makeMaterials() {
     leveeBank: [rock, rock, grass, soil, rock, rock],
     pondRim: rock,
     pondWater: [rock, rock, water, rock, rock, rock],
+    hospitalWall: hospitalWhite,
+    hospitalDoor: [hospitalWhite, hospitalWhite, hospitalWhite, hospitalWhite, texture('hospitalWhite', 'door'), hospitalWhite],
+    hospitalRoof: hospitalWhite,
+    hospitalSign: [hospitalWhite, hospitalWhite, hospitalWhite, hospitalWhite, hospitalSign, hospitalWhite],
+    purifierTank: [civicWall, water, civicWall],
+    purifierBase: civicWall,
+    purifierHut: texture('shopWall'),
+    thermalWall: thermalGray,
+    thermalRoof: texture('thermalGray', 'factoryRoof'),
+    thermalChimneyBase: thermalChimney,
+    thermalChimney,
+    solarPanel: [solarNavy, solarNavy, texture('solarNavy', 'solarCells'), solarNavy, solarNavy, solarNavy],
+    windPost: hospitalWhite,
+    windRotor: new THREE.MeshLambertMaterial({ color: 0xf4faf8, side: THREE.DoubleSide }),
   };
 }
 

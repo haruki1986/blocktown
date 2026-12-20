@@ -18,13 +18,15 @@ export function placementProblem(kind, world, buildings, x, y, z, turns, data) {
   const near = data[kind]?.near;
   const floodBarrier = kind === 'levee' || kind === 'pond';
   if (!near && !floodBarrier) return null;
-  const cells = footprint({ kind, x, y, z, turns });
-  if (floodBarrier && cells.some(({ x, y, z }) =>
+  const building = { kind, x, y, z, turns };
+  if (floodBarrier && footprint(building).some(({ x, y, z }) =>
     world.get(x, y, z)?.kind === 'water' || world.get(x, y - 1, z)?.kind === 'water')) {
     return '地面の 上に たててね';
   }
   if (!near) return null;
-  return within(cells, resourcesOf(near.kind, world, buildings), near.radius) ? null : placementMessages[near.kind];
+  const resources = resourcesOf(near.kind, world, buildings).filter(resource => Math.abs(resource.y - y) <= near.radius);
+  if (resources.length && within(footprint(building), resources, near.radius)) return null;
+  return kind === 'purifier' ? '水の そばに たててね' : placementMessages[near.kind];
 }
 
 function resourcesOf(kind, world, buildings) {
@@ -60,7 +62,7 @@ function productionPlans(world, buildings, data, working) {
       const times = Math.min(flowerBonus.max, Math.floor(count / flowerBonus.per));
       if (times > 0) addOutputs(outputs, flowerBonus.extra, times);
     }
-    return { buildingId: building.id, outputs, feed };
+    return { buildingId: building.id, outputs, feed, produces: Boolean(produce) };
   });
 }
 
@@ -82,12 +84,12 @@ export function workingSet(world, buildings, data, unusable = new Set()) {
   return new Set(list.filter(building => {
     if (unusable.has(building.id)) return false;
     const facility = data[building.kind];
-    return isFacility(facility)
+    return (building.kind === 'shop' || isFacility(facility))
       && frontRoads(world, footprint(building)).some(road => connectedRoads.has(roadKey(road)));
   }).map(building => building.id));
 }
 
-export function tick(town, world, buildings, data, seconds, working) {
+export function tick(town, world, buildings, data, seconds, working, workers = new Map()) {
   if (!Number.isFinite(seconds) || seconds <= 0) return [];
   const nextClock = town.clock + seconds;
   if (nextClock > Number.MAX_SAFE_INTEGER) return [];
@@ -100,13 +102,21 @@ export function tick(town, world, buildings, data, seconds, working) {
   const producers = productionPlans(world, buildings, data, working);
   const income = Math.floor(3 * Math.sqrt(town.residents.length));
   for (let period = first; period <= last; period++) {
-    for (const { buildingId, outputs, feed } of producers) {
+    for (const { buildingId, outputs, feed, produces } of producers) {
       const quantities = { ...outputs };
       if (feed && Object.keys(feed.extra).some(item => (town.items[item] ?? 0) + (outputs[item] ?? 0) < ITEM_LIMIT)
         && pay(town, feed.in)) addOutputs(quantities, feed.extra);
+      const count = produces ? workers.get(buildingId) ?? 0 : 0;
       let full = false;
       for (const [item, quantity] of Object.entries(quantities)) {
-        const n = addItem(town, item, quantity);
+        let extra = 0;
+        if (count > 0) {
+          const carry = Object.hasOwn(town.workCarry, buildingId) ? town.workCarry[buildingId] : 0;
+          const total = Number((carry + count * quantity / 10).toFixed(10));
+          extra = Math.floor(total);
+          town.workCarry[buildingId] = Number((total - extra).toFixed(10));
+        }
+        const n = addItem(town, item, quantity + extra);
         if (n > 0) events.push({ type: 'produced', buildingId, item, n });
         if (town.items[item] === ITEM_LIMIT) full = true;
       }

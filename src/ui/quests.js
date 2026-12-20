@@ -1,6 +1,6 @@
-import { plainRuby } from '../quiz/ruby.js';
+import { appendRuby, plainRuby } from '../quiz/ruby.js';
 import { hairColors, shirtColors } from '../render/people.js';
-import { metricNames } from './economy.js';
+import { metricNames, workText } from './economy.js';
 
 export const toolNames = {
   grass: '草', road: '道', water: '水', house: '家', tree: '木',
@@ -13,6 +13,7 @@ export const toolNames = {
   gomibako: 'ゴミばこ', collection: 'ゴミ{収集所|しゅうしゅうじょ}', recycle: 'リサイクルセンター',
   busstop: 'バスてい', signal: 'しんごう',
   levee: '{堤防|ていぼう}', pond: '遊水地',
+  hospital: '病院', purifier: '{浄水場|じょうすいじょう}', thermal: '火力発電所', solar: '太陽光パネル', windmill: '風車',
 };
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
@@ -59,7 +60,7 @@ function questBadge(quest) {
   return [];
 }
 
-export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, signal }) {
+export function bindQuests(screen, { getState, getItemName, getWorkplace, onLetter, onClaim, signal }) {
   const button = screen.querySelector('#quests-open');
   const count = screen.querySelector('#quest-count');
   const level = screen.querySelector('#town-level');
@@ -107,8 +108,13 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
     }
     onLetter(resident ? entry : undefined, focus);
     const sender = element('div', '', 'quest-sender');
-    if (resident) sender.append(portrait(resident), element('strong', `${resident.name}さん`));
-    else sender.append(element('strong', 'まちの 人から'));
+    const work = element('span');
+    if (resident) {
+      const name = element('span');
+      name.append(element('strong', `${resident.name}さん`), element('br'), work);
+      sender.append(portrait(resident), name);
+      appendRuby(work, workText(getWorkplace(resident.id)));
+    } else sender.append(element('strong', 'まちの 人から'));
     const events = done ? onClaim(questId) : [];
     if (events.length) {
       const nodes = [sender, ...questBadge(quest), element('p', 'ありがとう！')];
@@ -118,7 +124,9 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
       } else if (levelUp) {
         nodes.push(element('strong', `まちが レベル${levelUp.level}に なった！`, 'quest-level-up'));
         for (const tool of levelUp.unlock) {
-          nodes.push(element('p', `${plainRuby(toolNames[tool])}が つかえるように なったよ`));
+          const unlocked = element('p');
+          appendRuby(unlocked, `${toolNames[tool]}が つかえるように なったよ`);
+          nodes.push(unlocked);
         }
         if (levelUp.expand) nodes.push(element('p', '土地が 広がったよ'));
       }
@@ -128,7 +136,7 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
       const complete = element('button', 'できたよ');
       complete.type = 'button';
       complete.addEventListener('click', () => choose(questId, false));
-      active = { questId, residentId: entry.residentId, detail, complete, version: '' };
+      active = { questId, residentId: entry.residentId, detail, complete, work, version: '' };
       showLetter(sender, ...questBadge(quest), element('p', plainRuby(quest.text)),
         element('strong', plainRuby(quest.goal)), detail, complete);
       updateLetterProgress(entry);
@@ -137,9 +145,14 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
 
   function updateLetterProgress(entry) {
     const name = entry.quest.condition.item && getItemName(entry.quest.condition.item);
-    const version = JSON.stringify([entry.current, entry.target, entry.done, name]);
+    const workplace = entry.resident && getWorkplace(entry.residentId);
+    const version = JSON.stringify([entry.current, entry.target, entry.done, name, workplace]);
     if (version === active.version) return;
     active.version = version;
+    if (entry.resident) {
+      active.work.replaceChildren();
+      appendRuby(active.work, workText(workplace));
+    }
     active.detail.replaceChildren(progress(entry, getItemName));
     active.complete.hidden = !entry.done;
   }

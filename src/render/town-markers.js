@@ -29,9 +29,10 @@ export function createTownMarkers(scene) {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
       const font = `bold ${size}px "Hiragino Maru Gothic ProN", "Yu Gothic", Meiryo, sans-serif`;
+      const lines = text.split('\n');
       ctx.font = font;
-      canvas.width = Math.ceil(ctx.measureText(text).width) + 32;
-      canvas.height = size + 22;
+      canvas.width = Math.ceil(Math.max(...lines.map(line => ctx.measureText(line).width))) + 32;
+      canvas.height = lines.length * (size + 6) + 16;
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = background;
@@ -40,7 +41,9 @@ export function createTownMarkers(scene) {
       ctx.font = font;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
-      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+      for (const [index, line] of lines.entries()) {
+        ctx.fillText(line, canvas.width / 2, 9 + (index + 0.5) * (size + 6));
+      }
       const map = new THREE.CanvasTexture(canvas);
       map.colorSpace = THREE.SRGBColorSpace;
       textures.set(key, { map, users: 0, aspect: canvas.width / canvas.height });
@@ -48,7 +51,8 @@ export function createTownMarkers(scene) {
     const texture = textures.get(key);
     texture.users++;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture.map, depthTest: false, depthWrite: false }));
-    sprite.scale.set(height * texture.aspect, height, 1);
+    const totalHeight = height * texture.map.image.height / (size + 22);
+    sprite.scale.set(totalHeight * texture.aspect, totalHeight, 1);
     sprite.center.set(0.5, 0);
     sprite.renderOrder = kind === 'arrow' || kind === 'home' ? 4 : kind === 'delivery' ? 3 : 2;
     scene.add(sprite);

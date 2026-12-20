@@ -6,27 +6,29 @@ import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
 import { isFacility, placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
-import { decideAction, needsQuiz } from '../play/actions.js';
+import { decideAction, needsQuiz, QUIZ_SCENES } from '../play/actions.js';
 import { DISTANCE_MAX, homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
 import { QuizHistory } from '../quiz/history.js';
 import { loadQuestions } from '../quiz/questions.js';
+import { plainRuby } from '../quiz/ruby.js';
 import { ranchAnimals } from '../render/animals.js';
 import { createView } from '../render/view.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
 import { floodRisk, forgetBuilding, repair, repairCost, resolveStorm, unusableIds } from '../town/disaster.js';
 import { ISSUES, tickRecur, visibleMetrics } from '../town/issues.js';
-import { computeMetrics, movingInBlocked, troubledCount } from '../town/metrics.js';
+import { assignJobs, workerCounts } from '../town/jobs.js';
+import { computeMetrics, METRIC_TARGET, movingInBlocked, troubledCount } from '../town/metrics.js';
 import { claim, expandTown, LEVELS, questStates, refill, remainingQuests, unlockedTools } from '../town/progress.js';
 import { moveIn, moveOut } from '../town/residents.js';
-import { nextCell, startCell } from '../town/walk.js';
+import { commuteRoute, commuteStep, nextCell, startCell } from '../town/walk.js';
 import { createSession, resumeWeather, season, tickWeather } from '../town/weather.js';
 import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { roadNeighbors, roadShape } from '../world/roads.js';
 import { NEW_BUILDING_KINDS, footprint, structureBlocks } from '../world/structures.js';
 import { WATER_INTERVAL_MS, WaterSim } from '../world/water.js';
 import { notices } from './notices.js';
-import { bindEconomy, loadEconomy, repairLabel, weatherLabel } from './economy.js';
-import { bindQuests } from './quests.js';
+import { bindEconomy, loadEconomy, repairLabel, townVoiceText, weatherLabel, workText } from './economy.js';
+import { bindQuests, toolNames } from './quests.js';
 import { openQuiz } from './quiz.js';
 
 const tapDistance = 8;
@@ -332,6 +334,7 @@ export function startTown(container, { profile, town, store }) {
   const walkers = new Map();
   let walkVersion;
   let walkPopulation;
+  let commuteRoadVersion = 0;
   let loadingQuests = true;
   let quests = [];
   let questById = new Map();
@@ -343,6 +346,10 @@ export function startTown(container, { profile, town, store }) {
   let working = new Set();
   let workingVersion;
   let unusable = unusableIds(townState);
+  let jobsDirty = false;
+  let jobs = new Map();
+  let workers = new Map();
+  let jobSites = new Map();
   let flood;
   let floodVersion;
   let displayedFlood;
@@ -353,15 +360,17 @@ export function startTown(container, { profile, town, store }) {
   const metricSources = {};
   let troubledHomes = new Map();
   let troubledVersion;
+  let troubledResident;
   let facilities = new Map();
   let letterEntry;
   let rangeVersion;
   let savedClock = townState.clock;
   const economyUI = bindEconomy(screen, {
-    town: townState, getData: () => economy, isWorking: id => working.has(id), onCraft: craft, signal,
+    town: townState, getData: () => economy, getTownVoice,
+    isWorking: id => working.has(id), onCraft: craft, signal,
   });
   const questsUI = bindQuests(screen, {
-    signal, getState: getQuestState, getItemName: itemName, onLetter: showQuestHome, onClaim: claimQuest,
+    signal, getState: getQuestState, getItemName: itemName, getWorkplace, onLetter: showQuestHome, onClaim: claimQuest,
   });
 
   function itemName(id) {
@@ -390,6 +399,26 @@ export function startTown(container, { profile, town, store }) {
     return true;
   }
 
+  function syncJobs(now) {
+    if (!economy) return;
+    syncWorking();
+    jobs = assignJobs(buildings, townState, economy.buildings, working);
+    workers = workerCounts(jobs);
+    jobSites = new Map(buildings.list().map(building => [building.id, building]));
+    jobsDirty = false;
+    syncCommutes(now);
+  }
+
+  function getWorkplace(residentId) {
+    const kind = jobSites.get(jobs.get(residentId))?.kind;
+    return kind ? toolNames[kind] ?? economy.buildings[kind].name : null;
+  }
+
+  function getTownVoice(name) {
+    return metrics[name] >= METRIC_TARGET && troubledResident
+      ? townVoiceText(name, troubledResident, getWorkplace(troubledResident.id)) : '';
+  }
+
   function syncCropLooks() {
     let changed = false;
     for (const [id, { building }] of facilities) {
@@ -407,7 +436,9 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function syncUnusable() {
-    unusable = unusableIds(townState);
+    const next = unusableIds(townState);
+    jobsDirty ||= next.size !== unusable.size || [...next].some(id => !unusable.has(id));
+    unusable = next;
     workingVersion = undefined;
   }
 
@@ -464,20 +495,21 @@ export function startTown(container, { profile, town, store }) {
 
   function updateMetricDisplays() {
     const visible = visibleMetrics(townState);
-    economyUI.updateMetrics(visible, metrics, metricSources);
     view.setTraffic(visible.includes('traffic') ? metrics?.traffic ?? 0 : 0);
     const count = metrics ? troubledCount(townState, metrics, visible) : 0;
     const version = `${world.version}:${townState.residents.length}:${count}`;
-    if (version === troubledVersion) return;
-    troubledVersion = version;
-    troubledHomes = new Map();
-    if (!count) return;
-    const residents = [...townState.residents].sort((a, b) => residentOrder.compare(a.id, b.id));
-    for (const { id, home } of residents.slice(0, count)) {
-      if (troubledHomes.has(home)) continue;
-      const walker = walkers.get(id);
-      if (walker) troubledHomes.set(home, buildingAnchor(walker.home));
+    if (version !== troubledVersion) {
+      troubledVersion = version;
+      troubledHomes = new Map();
+      const residents = count ? [...townState.residents].sort((a, b) => residentOrder.compare(a.id, b.id)) : [];
+      troubledResident = residents[0];
+      for (const { id, home } of residents.slice(0, count)) {
+        if (troubledHomes.has(home)) continue;
+        const walker = walkers.get(id);
+        if (walker) troubledHomes.set(home, buildingAnchor(walker.home));
+      }
     }
+    economyUI.updateMetrics(visible, metrics, metricSources);
   }
 
   function getQuestState() {
@@ -550,8 +582,13 @@ export function startTown(container, { profile, town, store }) {
         const options = levelUp.hill ? { hill: true, seaExists: true } : { sea: levelUp.sea };
         expandTown(world, townState.river, levelUp.expand, options);
         water.wake();
-        view.sync();
-        syncWalkers(performance.now());
+        const roadsChanged = view.sync();
+        const now = performance.now();
+        syncWalkers(now);
+        if (roadsChanged) {
+          commuteRoadVersion++;
+          syncCommutes(now);
+        }
         camera.showExpansion(levelUp.sea);
       }
     }
@@ -576,12 +613,33 @@ export function startTown(container, { profile, town, store }) {
     return { x: x + offset[0], y: surface, z: z + offset[1] };
   }
 
-  function resetWalker(walker, now) {
-    const cell = startCell(world, walker.home);
+  function resetWalker(walker, now, cell = startCell(world, walker.home)) {
     walker.cell = walker.destination = cell;
+    walker.commuteIndex = undefined;
     walker.onRoad = onRoad(cell);
     walker.from = walker.to = standPoint(cell, walker.offset);
     walker.stepStart = now - stepTime + walker.delay;
+  }
+
+  function syncCommutes(now) {
+    const routes = new Map();
+    for (const walker of walkers.values()) {
+      const workplace = jobSites.get(jobs.get(walker.id));
+      const { home } = walker;
+      const key = workplace ? `${commuteRoadVersion}:${home.id}:${home.turns}:${workplace.id}:${workplace.turns}` : '';
+      if (key !== walker.commuteKey) {
+        walker.commuteKey = key;
+        const previous = walker.route;
+        if (key && !routes.has(key)) routes.set(key, commuteRoute(world, home, workplace));
+        walker.route = routes.get(key);
+        walker.commuteIndex = undefined;
+        if (previous && !walker.route) resetWalker(walker, now);
+      }
+      if (!walker.route || walker.commuteIndex !== undefined) continue;
+      const index = walker.route.findIndex(cell => sameCell(cell, walker.destination));
+      if (index < 0) resetWalker(walker, now, walker.route[0]);
+      walker.commuteIndex = Math.max(0, index);
+    }
   }
 
   function syncWalkers(now) {
@@ -628,7 +686,10 @@ export function startTown(container, { profile, town, store }) {
     for (const walker of walkers.values()) {
       if (!walker.onRoad || now - walker.stepStart < stepTime) continue;
       walker.cell = walker.destination;
-      walker.destination = nextCell(world, walker.cell, walker.home);
+      if (walker.commuteIndex !== undefined) {
+        walker.commuteIndex = commuteStep(walker.commuteIndex, walker.route.length, townState.weather.clock);
+        walker.destination = walker.route[walker.commuteIndex];
+      } else walker.destination = nextCell(world, walker.cell, walker.home);
       walker.from = walker.to;
       walker.to = sameCell(walker.cell, walker.destination) ? walker.from : standPoint(walker.destination, walker.offset);
       walker.stepStart = now;
@@ -675,7 +736,8 @@ export function startTown(container, { profile, town, store }) {
     if (home) {
       const [x, y, z] = buildingAnchor(home);
       const face = troubledHomes.has(home.id) ? ' 😟' : '';
-      signs.set('home', { anchor: [x, y + 1.05, z], text: `${letterEntry.resident.name}さんの家${face}`, kind: 'home' });
+      const work = plainRuby(workText(getWorkplace(letterEntry.residentId)));
+      signs.set('home', { anchor: [x, y + 1.05, z], text: `${letterEntry.resident.name}さんの家${face}\n${work}`, kind: 'home' });
       signs.set('home-arrow', { anchor: [x, y, z], text: '⬇', kind: 'arrow' });
     }
     const rangeKey = home && radius ? `${home.id}:${radius}:${world.version}` : '';
@@ -717,12 +779,15 @@ export function startTown(container, { profile, town, store }) {
   function changed(blocks, direction, sound, buildingChanged = false) {
     water.wake();
     const roadsChanged = view.pop(blocks, direction);
-    syncWalkers(performance.now());
+    const now = performance.now();
+    syncWalkers(now);
+    if (roadsChanged) commuteRoadVersion++;
     if (buildingChanged) {
       updateFloodRisk();
       applyFlood();
       syncBrokenSigns();
-    }
+      syncJobs(now);
+    } else if (roadsChanged) syncCommutes(now);
     const metricsChanged = (roadsChanged || buildingChanged) && recalculateMetrics();
     refreshQuests(false, metricsChanged);
     sfx.play(sound);
@@ -789,7 +854,7 @@ export function startTown(container, { profile, town, store }) {
     }
     if (!canBuild(action)) return;
     openQuiz(screen, {
-      questions, level: profile.difficulty, history,
+      questions, level: profile.difficulty, history, scene: QUIZ_SCENES[kind],
       onSolved: () => placeBuilding(action, 'ここには たてられなくなったよ'),
       onClose() {},
     });
@@ -976,6 +1041,7 @@ export function startTown(container, { profile, town, store }) {
       return;
     }
     syncUnusable();
+    syncJobs(performance.now());
     view.setBroken(townState.broken);
     syncBrokenSigns();
     updateTurnButton();
@@ -1085,10 +1151,12 @@ export function startTown(container, { profile, town, store }) {
   function advanceEconomy() {
     if (document.hidden) return;
     const periodChanged = Math.floor((townState.clock + 1) / metricInterval) !== Math.floor(townState.clock / metricInterval);
-    const snow = townState.weather.today === 'snow';
+    const weather = townState.weather.today;
     const weatherMessages = advanceWeather(periodChanged);
     const workingChanged = syncWorking();
-    const events = tick(townState, world, buildings, economy.buildings, 1, working);
+    const now = performance.now();
+    if (periodChanged || jobsDirty) syncJobs(now);
+    const events = tick(townState, world, buildings, economy.buildings, 1, working, workers);
     if (restPick(townState, 1)) updatePickPower();
     const crafted = tickCraft(townState, economy.recipes, 1, working);
     const factoryEvents = runFactories(townState, buildings, economy.buildings, economy.recipes, 1, working);
@@ -1099,7 +1167,6 @@ export function startTown(container, { profile, town, store }) {
     if (meals.some(event => event.type === 'waitingToMoveIn')) {
       notices.show('こまって いる 人が 多いから、ひっこして くる 人が まって いるよ');
     }
-    const now = performance.now();
     for (const { type, buildingId, item, n } of events) {
       if (type !== 'produced') continue;
       const facility = facilities.get(buildingId);
@@ -1120,7 +1187,7 @@ export function startTown(container, { profile, town, store }) {
       notices.show(`${names.join('、')}が ひっこして きたよ`);
     }
     syncCropLooks();
-    const metricsChanged = (periodChanged || workingChanged || snow !== (townState.weather.today === 'snow')) && recalculateMetrics();
+    const metricsChanged = (periodChanged || workingChanged || weather !== townState.weather.today) && recalculateMetrics();
     const recurring = !loadingQuests && tickRecur(townState, metrics, quests, 1);
     const changed = workingChanged || weatherMessages.length > 0 || recurring
       || crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
@@ -1156,6 +1223,7 @@ export function startTown(container, { profile, town, store }) {
     economyLoading = false;
     if (!economy) return;
     updateFloodRisk();
+    syncJobs(performance.now());
     refreshQuests(true, recalculateMetrics());
     syncCropLooks();
     updateEconomyTimer();
@@ -1167,7 +1235,12 @@ export function startTown(container, { profile, town, store }) {
     const { changed: blocks } = water.step();
     if (!blocks.length) return;
     const roadsChanged = view.sync(blocks);
-    syncWalkers(performance.now());
+    const now = performance.now();
+    syncWalkers(now);
+    if (roadsChanged) {
+      commuteRoadVersion++;
+      syncCommutes(now);
+    }
     refreshQuests(false, roadsChanged && recalculateMetrics());
   }, WATER_INTERVAL_MS);
   const walkTimer = setInterval(() => walk(performance.now()), walkInterval);

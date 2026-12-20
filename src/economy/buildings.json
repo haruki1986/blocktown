@@ -62,5 +62,22 @@
     "near": { "kind": "road", "radius": 1 }
   },
   "levee": { "name": "{堤防|ていぼう}", "level": 15, "cost": { "money": 5, "stone": 2 } },
-  "pond": { "name": "遊水地", "level": 15, "cost": { "money": 80, "wood": 10, "stone": 10 } }
+  "pond": { "name": "遊水地", "level": 15, "cost": { "money": 80, "wood": 10, "stone": 10 } },
+  "hospital": { "name": "病院", "level": 16, "cost": { "money": 150, "brick": 15, "glass": 10 }, "service": true },
+  "purifier": {
+    "name": "{浄水場|じょうすいじょう}", "level": 16, "cost": { "money": 80, "stone": 10, "glass": 5 },
+    "service": true, "near": { "kind": "water", "radius": 2 }, "water": 40
+  },
+  "thermal": {
+    "name": "火力発電所", "level": 17, "cost": { "money": 150, "stone": 20, "iron": 10 },
+    "service": true, "power": { "base": 30, "smoke": 5 }
+  },
+  "solar": {
+    "name": "太陽光パネル", "level": 17, "cost": { "money": 40, "glass": 5, "iron": 2 },
+    "service": true, "power": { "base": 0, "sunny": 8, "cloudy": 3 }
+  },
+  "windmill": {
+    "name": "風車", "level": 17, "cost": { "money": 60, "wood": 10, "iron": 3 },
+    "service": true, "power": { "base": 6, "high": 4, "typhoon": 2 }
+  }
 }

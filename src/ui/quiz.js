@@ -41,9 +41,9 @@ function numberControls(question, checkAnswer) {
   return [readout, keypad, submit];
 }
 
-export function openQuiz(container, { questions, level, history, onSolved, onClose }) {
+export function openQuiz(container, { questions, level, history, scene, onSolved, onClose }) {
   const subject = history.nextSubject();
-  const pick = exclude => pickQuestion(questions, { level, subject, history, exclude });
+  const pick = exclude => pickQuestion(questions, { level, subject, history, exclude, scene });
   const first = pick();
   if (!first) {
     notices.show('もんだいを よみこめませんでした', { kind: 'warn' });
@@ -55,7 +55,7 @@ export function openQuiz(container, { questions, level, history, onSolved, onClo
   dialog.className = 'quiz-panel';
   dialog.setAttribute('aria-labelledby', 'quiz-title');
   dialog.innerHTML = `
-    <h2 id="quiz-title">ビルを たてるには もんだいに こたえよう</h2>
+    <h2 id="quiz-title">${scene ? 'たてるには もんだいに こたえよう' : 'ビルを たてるには もんだいに こたえよう'}</h2>
     <p class="quiz-subject"></p>
     <p class="quiz-question" tabindex="-1" autofocus></p>
     <div class="quiz-feedback" role="status" tabindex="-1"></div>
@@ -65,7 +65,7 @@ export function openQuiz(container, { questions, level, history, onSolved, onClo
   const feedback = dialog.querySelector('.quiz-feedback');
   const answers = dialog.querySelector('.quiz-answers');
   const actions = dialog.querySelector('.quiz-actions');
-  dialog.querySelector('.quiz-subject').textContent = SUBJECT_LABELS[subject];
+  const subjectLabel = dialog.querySelector('.quiz-subject');
 
   let finished = false;
   function finish(callback) {
@@ -93,6 +93,7 @@ export function openQuiz(container, { questions, level, history, onSolved, onClo
   }
 
   function showQuestion(question) {
+    subjectLabel.textContent = SUBJECT_LABELS[question.subject];
     prompt.replaceChildren();
     appendRuby(prompt, question.question);
     feedback.replaceChildren();
@@ -102,7 +103,7 @@ export function openQuiz(container, { questions, level, history, onSolved, onClo
       if (isCorrect(question, input)) {
         showFeedback('せいかい！', question.explanation);
         answers.replaceChildren();
-        actions.replaceChildren(makeButton('ビルを たてる', () => finish(onSolved), true));
+        actions.replaceChildren(makeButton(scene ? 'たてる' : 'ビルを たてる', () => finish(onSolved), true));
         feedback.focus();
         return;
       }

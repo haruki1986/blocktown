@@ -4,8 +4,10 @@ import { canDig } from '../economy/dig.js';
 
 const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park', ...NEW_BUILDING_KINDS]);
 
+export const QUIZ_SCENES = { recycle: 'garbage', hospital: 'health', thermal: 'energy' };
+
 export function needsQuiz(kind) {
-  return kind === 'tower' || kind === 'recycle';
+  return kind === 'tower' || Object.hasOwn(QUIZ_SCENES, kind);
 }
 
 export function decideAction({ tool, hit, world, buildings, turnButtonOpen, lastTurns, unlocked }) {
