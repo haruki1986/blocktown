@@ -909,5 +909,184 @@
       "target": "school",
       "n": 2
     }
+  },
+  {
+    "id": "q13-01",
+    "level": 13,
+    "text": "まちの ゴミが ふえて こまって いるの。上の 🗑 を おすと、どうして ふえたか わかるよ。",
+    "goal": "ゴミを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 30
+    },
+    "required": true
+  },
+  {
+    "id": "q13-02",
+    "level": 13,
+    "text": "家の 近くに ゴミばこが あると たすかるな。",
+    "goal": "ゴミばこを 3つ おく",
+    "condition": {
+      "type": "count",
+      "target": "gomibako",
+      "n": 3
+    }
+  },
+  {
+    "id": "q13-03",
+    "level": 13,
+    "text": "ゴミを あつめる ところが ほしいな。道で つないでね。",
+    "goal": "ゴミ{収集所|しゅうしゅうじょ}を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "collection",
+      "n": 1
+    }
+  },
+  {
+    "id": "q13-04",
+    "level": 13,
+    "text": "ゴミの 中から また つかえる ものを とり出せるんだって！",
+    "goal": "リサイクルセンターを 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "recycle",
+      "n": 1
+    }
+  },
+  {
+    "id": "q13-05",
+    "level": 13,
+    "text": "ゴミばこを 作る 板が ほしいの。{木材|もくざい}を とどけて！",
+    "goal": "{木材|もくざい}を 20こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "wood",
+      "n": 20,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q13-06",
+    "level": 13,
+    "text": "リサイクルで できた ガラスを ためて みよう。",
+    "goal": "ガラスを 20こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "glass",
+      "n": 20
+    }
+  },
+  {
+    "id": "q13-07",
+    "level": 13,
+    "text": "きれいな まちに 人が あつまって きたね！",
+    "goal": "人口を 65人に する",
+    "condition": {
+      "type": "population",
+      "n": 65
+    }
+  },
+  {
+    "id": "q14-01",
+    "level": 14,
+    "text": "道が こんで いて、なかなか 前に すすめないよ。上の 🚗 を おして みてね。",
+    "goal": "道の こみぐあいを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "traffic",
+      "below": 30
+    },
+    "required": true
+  },
+  {
+    "id": "q14-02",
+    "level": 14,
+    "text": "バスが あれば、車に のる 人が へるね。",
+    "goal": "バスていを 2つ おく",
+    "condition": {
+      "type": "count",
+      "target": "busstop",
+      "n": 2
+    }
+  },
+  {
+    "id": "q14-03",
+    "level": 14,
+    "text": "{交差点|こうさてん}に しんごうが あると あんしんだね。",
+    "goal": "しんごうを 2つ おく",
+    "condition": {
+      "type": "count",
+      "target": "signal",
+      "n": 2
+    }
+  },
+  {
+    "id": "q14-04",
+    "level": 14,
+    "text": "道を 2列に して、ひろい 道に しよう。",
+    "goal": "道を 80こに する",
+    "condition": {
+      "type": "count",
+      "target": "road",
+      "n": 80
+    }
+  },
+  {
+    "id": "q14-05",
+    "level": 14,
+    "text": "しんごうを 作るのに 鉄が いるの。とどけて くれる？",
+    "goal": "鉄を 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q14-06",
+    "level": 14,
+    "text": "ゴミも 道も すっきり した まちに したいな。",
+    "goal": "ゴミを 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 20
+    }
+  },
+  {
+    "id": "q14-07",
+    "level": 14,
+    "text": "お店が ふえると まちが にぎやかに なるね。",
+    "goal": "お店を 6つに する",
+    "condition": {
+      "type": "count",
+      "target": "shop",
+      "n": 6
+    }
+  },
+  {
+    "id": "r-trash",
+    "recur": "trash",
+    "text": "また ゴミが ふえて きたよ。ゴミばこや {収集所|しゅうしゅうじょ}を ふやして みようか。",
+    "goal": "ゴミを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-traffic",
+    "recur": "traffic",
+    "text": "また 道が こんで きたよ。バスていや ひろい 道で なんとか できるかな？",
+    "goal": "道の こみぐあいを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "traffic",
+      "below": 30
+    }
   }
 ]

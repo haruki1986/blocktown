@@ -1,7 +1,7 @@
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
 import { PICK_MAX, PICK_SECONDS } from '../economy/dig.js';
 import { FACTORY_SECONDS } from '../economy/factory.js';
-import { LOOKS } from '../town/residents.js';
+import { createRecurringIssue, LOOKS } from '../town/residents.js';
 import { isKind } from '../world/blocks.js';
 import { Buildings } from '../world/buildings.js';
 import { NEW_BUILDING_KINDS } from '../world/structures.js';
@@ -94,6 +94,11 @@ function validCounts(counts, limit = Infinity) {
 }
 
 const nonNegative = value => Number.isFinite(value) && value >= 0;
+const recurringIssues = new Set([null, 'trash', 'traffic', 'flood', 'sick', 'power']);
+
+function validRecurringIssue(recur) {
+  return isRecord(recur) && recurringIssues.has(recur.open) && nonNegative(recur.rest);
+}
 
 function validEconomy({ money, items, crafts, made, clock, growth = {}, harvested = 0, mealClock = 0 }) {
   return Number.isSafeInteger(money) && money >= 0 && validCounts(items, 200) && validCounts(made)
@@ -144,7 +149,8 @@ function validWorld(data) {
 /** @param {unknown} data @returns {TownSave|null} */
 export function migrate(data) {
   if (data?.version !== SAVE_VERSION || !validWorld(data) || !validTown(data)
-    || !validEconomy(data) || !validExploration(data)) return null;
+    || !validEconomy(data) || !validExploration(data)
+    || (data.recur !== undefined && !validRecurringIssue(data.recur))) return null;
   const houses = data.buildings.filter(building => building.kind === 'house');
   const houseIds = new Set(houses.map(house => house.id));
   const residents = data.residents.filter(resident => houseIds.has(resident.home));
@@ -159,6 +165,7 @@ export function migrate(data) {
     ...data, residents, open, crafts, growth, harvested: data.harvested ?? 0, mealClock: data.mealClock ?? 0,
     pick: data.pick ?? PICK_MAX, pickClock: data.pickClock ?? 0, dug: data.dug ?? 0,
     found: [...(data.found ?? [])], factoryClock: data.factoryClock ?? 0,
+    recur: data.recur === undefined ? createRecurringIssue() : { ...data.recur },
   };
 }
 
@@ -181,6 +188,7 @@ function copyBlock(block) {
 function copyTown({
   level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
   growth = {}, harvested = 0, mealClock = 0, pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0,
+  recur = createRecurringIssue(),
 }) {
   return {
     level,
@@ -203,6 +211,7 @@ function copyTown({
     dug,
     found: [...found],
     factoryClock,
+    recur: { ...recur },
   };
 }
 

@@ -42,5 +42,23 @@
   "saltpan": {
     "name": "{塩田|えんでん}", "level": 12, "cost": { "money": 60, "stone": 10, "tool": 2 },
     "near": { "kind": "water", "radius": 1 }, "produce": { "salt": 2 }
+  },
+  "gomibako": { "name": "ゴミばこ", "level": 13, "cost": { "money": 10 } },
+  "collection": {
+    "name": "ゴミ{収集所|しゅうしゅうじょ}", "level": 13,
+    "cost": { "money": 60, "wood": 10, "stone": 10 }, "service": true
+  },
+  "recycle": {
+    "name": "リサイクルセンター", "level": 13,
+    "cost": { "money": 120, "brick": 10, "iron": 5, "glass": 5 },
+    "service": true, "recovery": { "stone": 1, "glass": 1 }
+  },
+  "busstop": {
+    "name": "バスてい", "level": 14, "cost": { "money": 40, "wood": 5, "iron": 2 },
+    "near": { "kind": "road", "radius": 1 }
+  },
+  "signal": {
+    "name": "しんごう", "level": 14, "cost": { "money": 15, "iron": 1 },
+    "near": { "kind": "road", "radius": 1 }
   }
 }

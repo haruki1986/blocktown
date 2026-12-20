@@ -50,7 +50,7 @@ function countNear(home, candidates, radius) {
     Math.max(Math.abs(cell.x - origin.x), Math.abs(cell.z - origin.z)) <= radius))).length;
 }
 
-export function evaluate(condition, { world, buildings, town, resident, working }) {
+export function evaluate(condition, { world, buildings, town, resident, working, metrics }) {
   const { type, target, n, radius, item } = condition;
   switch (type) {
     case 'count': {
@@ -59,6 +59,11 @@ export function evaluate(condition, { world, buildings, town, resident, working 
     }
     case 'population':
       return result(town.residents.length, n);
+    case 'metric': {
+      const { name, below } = condition;
+      const current = metrics?.[name] ?? null;
+      return { done: current !== null && current < below, current, target: below };
+    }
     case 'harvest':
       return result(town.harvested ?? 0, n);
     case 'dug':

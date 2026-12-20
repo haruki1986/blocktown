@@ -39,6 +39,11 @@ const palettes = {
   glassworks: ['#69adbf', '#478a9e', '#8acce0', '#baebee'],
   bakery: ['#cb934e', '#aa713b', '#e0b56c', '#f5d897'],
   salt: ['#f1efe0', '#d2d9cc', '#fbf9ec', '#ffffff'],
+  bin: ['#4a6460', '#3a514e', '#66857d', '#86a498'],
+  civicWall: ['#e3e3d5', '#c4c8bc', '#f2f1e1', '#fff9eb'],
+  collectionBlue: ['#377eb9', '#2c6298', '#5a9bd1', '#8ac1ea'],
+  recycleGreen: ['#43895c', '#336e4a', '#69aa72', '#94c58c'],
+  trafficMetal: ['#455969', '#334755', '#627988', '#8499a1'],
 };
 
 // Unrotated lane markings. The top of the texture faces north (-z).
@@ -226,6 +231,43 @@ function texture(kind, detail = '', entries = 0) {
     fill('#a9dfe0', 2, 2, 12, 12);
     for (const [x, y] of [[3, 4], [10, 5], [6, 10], [12, 12]]) fill(colors[3], x, y, 3, 1);
   }
+  if (detail === 'binSide') {
+    fill('#368c53', 0, 0, 16, 4);
+    fill('#82c779', 0, 0, 16, 1);
+    fill('#2e654b', 5, 4, 6, 1);
+  }
+  if (detail === 'binLid') {
+    fill(colors[3], 1, 1, 14, 1);
+    fill(colors[1], 5, 6, 6, 3);
+  }
+  if (detail === 'garage') {
+    fill('#394a54', 1, 2, 14, 14);
+    fill('#7894a6', 2, 3, 12, 12);
+    for (const y of [5, 8, 11, 14]) fill('#526e82', 2, y, 12, 1);
+    fill('#efbd66', 5, 1, 6, 1);
+  }
+  if (detail === 'recycleSign') {
+    fill('#e9f4ce', 1, 1, 14, 14);
+    fill('#287953', 3, 4, 7, 2);
+    fill('#287953', 8, 3, 2, 4);
+    fill('#287953', 10, 4, 2, 2);
+    fill('#287953', 6, 10, 7, 2);
+    fill('#287953', 6, 9, 2, 4);
+    fill('#287953', 4, 10, 2, 2);
+  }
+  if (detail === 'busstopEdge') {
+    fill('#25788b', 0, 0, 16, 16);
+    fill('#fff4cf', 1, 4, 14, 6);
+    fill('#66bbce', 0, 13, 16, 3);
+  }
+  if (detail === 'signalLights') {
+    fill('#27343b', 2, 0, 12, 16);
+    for (const [i, [color, shine]] of [['#ec554b', '#ffa69b'], ['#f5be42', '#ffeab0'], ['#52bd6a', '#aaf2b3']].entries()) {
+      const y = 1 + 5 * i;
+      fill(color, 5, y, 6, 4);
+      fill(shine, 6, y, 2, 1);
+    }
+  }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -264,6 +306,14 @@ export function makeMaterials() {
   const factory = texture('factory');
   const chimney = texture('brickworks', 'brick');
   const saltRim = texture('salt');
+  const bin = texture('bin', 'binSide');
+  const civicWall = texture('civicWall');
+  const garage = texture('civicWall', 'garage');
+  const recycleRoof = texture('recycleGreen', 'factoryRoof');
+  const recycleSign = texture('recycleGreen', 'recycleSign');
+  const busstopEdge = texture('collectionBlue', 'busstopEdge');
+  const trafficMetal = texture('trafficMetal');
+  const signalLights = texture('trafficMetal', 'signalLights');
   return {
     ground: [edge, edge, grass, soil, edge, edge],
     grass: [edge, edge, grass, soil, edge, edge],
@@ -334,6 +384,17 @@ export function makeMaterials() {
     factoryChimney: [chimney, chimney, texture('brickworks', 'chimneyTop'), chimney, chimney, chimney],
     saltRim,
     saltBasin: [saltRim, saltRim, texture('salt', 'saltBasin'), saltRim, saltRim, saltRim],
+    binBody: [bin, bin, texture('recycleGreen', 'binLid'), bin, bin, bin],
+    collectionWall: civicWall,
+    collectionGarage: [garage, garage, civicWall, civicWall, garage, garage],
+    collectionRoof: texture('collectionBlue', 'factoryRoof'),
+    recycleWall: civicWall,
+    recycleDoor: texture('civicWall', 'door'),
+    recycleRoof,
+    recycleSign: [recycleSign, recycleSign, recycleRoof, recycleRoof, recycleSign, recycleSign],
+    trafficPost: trafficMetal,
+    busstopRoof: [busstopEdge, busstopEdge, texture('collectionBlue'), busstopEdge, busstopEdge, busstopEdge],
+    signalBox: [signalLights, signalLights, trafficMetal, trafficMetal, signalLights, signalLights],
   };
 }
 

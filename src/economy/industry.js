@@ -7,6 +7,7 @@ const placementMessages = {
   rock: '岩山の 近くに たててね',
   water: '水の 近くに たててね',
   sand: 'すなの 近くに たててね',
+  road: '道の そばに たててね',
 };
 export const roadNeeded = '道で つないでね';
 const roadKey = ({ x, y, z }) => `${x},${y},${z}`;
@@ -39,9 +40,10 @@ function productionPlans(world, buildings, data, working) {
   const list = buildings.list();
   const flowers = list.filter(({ kind }) => kind === 'flower' || kind === 'park').map(footprint);
   const resources = new Map();
-  return list.filter(({ id, kind }) => working.has(id) && data[kind]?.produce).map(building => {
-    const { produce, bonusNear, flowers: flowerBonus, feed } = data[building.kind];
+  return list.filter(({ id, kind }) => working.has(id) && (data[kind]?.produce || data[kind]?.recovery)).map(building => {
+    const { produce, recovery, bonusNear, flowers: flowerBonus, feed } = data[building.kind];
     const outputs = { ...produce };
+    if (recovery) addOutputs(outputs, recovery);
     if (bonusNear) {
       if (!resources.has(bonusNear.kind)) resources.set(bonusNear.kind, resourcesOf(bonusNear.kind, world, buildings));
       if (within(footprint(building), resources.get(bonusNear.kind), bonusNear.radius)) addOutputs(outputs, bonusNear.extra);
@@ -56,6 +58,11 @@ function productionPlans(world, buildings, data, working) {
   });
 }
 
+/** 道でつなぐ施設（産出・作る台・工場・ゴミや道の対策の建物） */
+export function isFacility(facility) {
+  return Boolean(facility?.produce || facility?.station || facility?.auto || facility?.service);
+}
+
 export function workingSet(world, buildings, data) {
   const list = buildings.list();
   const connectedRoads = new Set();
@@ -68,7 +75,7 @@ export function workingSet(world, buildings, data) {
   if (connectedRoads.size === 0) return new Set();
   return new Set(list.filter(building => {
     const facility = data[building.kind];
-    return (facility?.produce || facility?.station || facility?.auto)
+    return isFacility(facility)
       && frontRoads(world, footprint(building)).some(road => connectedRoads.has(roadKey(road)));
   }).map(building => building.id));
 }

@@ -3,7 +3,8 @@ const towerFloors = 5;
 export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
   ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school',
     'farm', 'fishport', 'ranch', 'orchard', 'apiary', 'flower',
-    'mine', 'brickworks', 'glassworks', 'bakery', 'saltpan']
+    'mine', 'brickworks', 'glassworks', 'bakery', 'saltpan',
+    'gomibako', 'collection', 'recycle', 'busstop', 'signal']
 ));
 
 const farmCrops = ['farmSprout', 'farmLeaf', 'farmRipe'];
@@ -198,6 +199,33 @@ export function structureBlocks(kind, x, y, z, turns, { id = '', stage = 0 } = {
           add(dx, 0, dz, dx === 0 && dz === 0 ? 'saltBasin' : 'saltRim');
         }
       }
+      break;
+    case 'gomibako':
+      add(0, 0, 0, 'binBody');
+      break;
+    case 'collection':
+      for (const dz of [0, -1]) {
+        for (const dx of [0, 1]) {
+          add(dx, 0, dz, dz === 0 ? 'collectionGarage' : 'collectionWall');
+          add(dx, 1, dz, 'collectionRoof');
+        }
+      }
+      break;
+    case 'recycle':
+      for (const dz of [0, -1]) {
+        for (const dx of [0, 1, 2]) {
+          add(dx, 0, dz, dz === 0 && dx === 1 ? 'recycleDoor' : 'recycleWall');
+          add(dx, 1, dz, dz === 0 && dx === 1 ? 'recycleSign' : 'recycleRoof');
+        }
+      }
+      break;
+    case 'busstop':
+      add(0, 0, 0, 'trafficPost');
+      add(0, 1, 0, 'busstopRoof');
+      break;
+    case 'signal':
+      add(0, 0, 0, 'trafficPost');
+      add(0, 1, 0, 'signalBox');
       break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);

@@ -1,5 +1,6 @@
 import { plainRuby } from '../quiz/ruby.js';
 import { hairColors, shirtColors } from '../render/people.js';
+import { metricNames } from './economy.js';
 
 export const toolNames = {
   grass: '草', road: '道', water: '水', house: '家', tree: '木',
@@ -9,6 +10,8 @@ export const toolNames = {
   farm: '畑', fishport: 'ぎょこう', ranch: 'ぼくじょう', orchard: 'かじゅえん', apiary: 'ようほうじょう', flower: '花',
   dig: 'ほる どうぐ', mine: 'こう山', brickworks: 'れんが工場', glassworks: 'ガラス工場',
   bakery: 'パン工場', saltpan: 'えんでん',
+  gomibako: 'ゴミばこ', collection: 'ゴミ{収集所|しゅうしゅうじょ}', recycle: 'リサイクルセンター',
+  busstop: 'バスてい', signal: 'しんごう',
 };
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
@@ -28,14 +31,23 @@ function portrait(resident) {
 }
 
 function progress({ quest, current, target, done }, itemName) {
-  const { type, item, target: kind } = quest.condition;
+  const { type, name, item, target: kind } = quest.condition;
   const label = item ? itemName(item) : {
     connected: '道', bridge: 'はし', population: '人口', harvest: '★', dug: 'ほった 数', found: '見つけた 数',
   }[type]
-    ?? toolNames[kind];
-  const detail = element('span', `${label} ${Math.min(current, target)}/${target}`, 'quest-progress');
+    ?? plainRuby(toolNames[kind] ?? '');
+  const text = type === 'metric'
+    ? `いまの ${metricNames[name]} ${current ?? '－'}（めあて ${target}より 下）`
+    : `${label} ${Math.min(current, target)}/${target}`;
+  const detail = element('span', text, 'quest-progress');
   if (done) detail.append(element('strong', 'できた！', 'quest-done'));
   return detail;
+}
+
+function questBadge(quest) {
+  if (quest.recur) return [element('strong', 'また', 'quest-recur')];
+  if (quest.required) return [element('strong', 'かならず', 'quest-required')];
+  return [];
 }
 
 export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, signal }) {
@@ -79,24 +91,25 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
     if (!entry) return;
     const { resident, quest, done } = entry;
     active = undefined;
-    if (!resident) {
+    if (!resident && quest.condition.type !== 'metric') {
       onLetter();
       showLetter(element('p', noResident));
       return;
     }
-    onLetter(entry, focus);
+    onLetter(resident ? entry : undefined, focus);
     const sender = element('div', '', 'quest-sender');
-    sender.append(portrait(resident), element('strong', `${resident.name}さん`));
+    if (resident) sender.append(portrait(resident), element('strong', `${resident.name}さん`));
+    else sender.append(element('strong', 'まちの 人から'));
     const events = done ? onClaim(questId) : [];
     if (events.length) {
-      const nodes = [sender, element('p', 'ありがとう！')];
+      const nodes = [sender, ...questBadge(quest), element('p', 'ありがとう！')];
       const levelUp = events.find(event => event.type === 'levelUp');
       if (levelUp && getState().remaining === null) {
         nodes.push(element('strong', 'ぜんぶ クリア！', 'quest-level-up'));
       } else if (levelUp) {
         nodes.push(element('strong', `まちが レベル${levelUp.level}に なった！`, 'quest-level-up'));
         for (const tool of levelUp.unlock) {
-          nodes.push(element('p', `${toolNames[tool]}が つかえるように なったよ`));
+          nodes.push(element('p', `${plainRuby(toolNames[tool])}が つかえるように なったよ`));
         }
         if (levelUp.expand) nodes.push(element('p', '土地が 広がったよ'));
       }
@@ -107,8 +120,7 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
       complete.type = 'button';
       complete.addEventListener('click', () => choose(questId, false));
       active = { questId, residentId: entry.residentId, detail, complete, version: '' };
-      const required = quest.required ? [element('strong', 'かならず', 'quest-required')] : [];
-      showLetter(sender, ...required, element('p', plainRuby(quest.text)),
+      showLetter(sender, ...questBadge(quest), element('p', plainRuby(quest.text)),
         element('strong', plainRuby(quest.goal)), detail, complete);
       updateLetterProgress(entry);
     }
@@ -150,10 +162,11 @@ export function bindQuests(screen, { getState, getItemName, onLetter, onClaim, s
         const { resident, quest } = entry;
         if (resident) row.append(portrait(resident));
         const copy = element('span', '', 'quest-copy');
-        if (quest.required) copy.append(element('strong', 'かならず', 'quest-required'));
-        copy.append(element('strong', resident ? `${resident.name}さん` : noResident),
+        const isMetric = quest.condition.type === 'metric';
+        copy.append(...questBadge(quest));
+        copy.append(element('strong', resident ? `${resident.name}さん` : isMetric ? 'まちの 人から' : noResident),
           element('span', plainRuby(quest.goal)));
-        if (resident) copy.append(progress(entry, getItemName));
+        if (resident || isMetric) copy.append(progress(entry, getItemName));
         row.append(copy);
         row.addEventListener('click', () => {
           dialog.close();

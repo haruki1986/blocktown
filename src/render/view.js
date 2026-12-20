@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCars } from './cars.js';
 import { cameraPosition } from '../play/camera.js';
 import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { roadShape } from '../world/roads.js';
@@ -53,6 +54,7 @@ export function createView(canvas, world) {
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const people = createPeople(scene, camera);
   const animals = createAnimals(scene);
+  const cars = createCars(scene, world, roadHeight);
   const markers = createTownMarkers(scene);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let digHighlight = false;
@@ -151,10 +153,14 @@ export function createView(canvas, world) {
   }
 
   function sync(changedBlocks) {
-    if (changedBlocks?.length === 0) return;
+    if (changedBlocks?.length === 0) return false;
+    const roads = [];
     for (const batch of batches.values()) batch.entries.length = 0;
     const add = (block, effect, ghost = false) => {
       const road = block.kind === 'road' ? roadShape(world, block.x, block.y, block.z) : null;
+      if (road && !ghost) {
+        roads.push({ key: cellKey(block), block, road, covered: Boolean(world.get(block.x, block.y + 1, block.z)) });
+      }
       const isRamp = road?.shape === 'ramp';
       const hasSideEntries = isRamp && (road.entries & 0b1010) !== 0;
       let materialKey = road ? `road:${road.shape}` : block.kind;
@@ -215,6 +221,7 @@ export function createView(canvas, world) {
         mesh.instanceColor.needsUpdate = true;
       }
     }
+    return cars.sync(roads);
   }
 
   function pop(blocks, direction) {
@@ -226,7 +233,7 @@ export function createView(canvas, world) {
       const effects = direction === 'in' ? appearing : removed;
       effects.set(key, { block, start, scale: direction === 'in' ? 1.16 : 1 });
     }
-    sync();
+    return sync();
   }
 
   function animateBlocks(now) {
@@ -312,6 +319,7 @@ export function createView(canvas, world) {
     animateBlocks(now);
     if (digHighlight) updateRockLight(now);
     animals.animate(now);
+    cars.animate(now, reducedMotion.matches);
     markers.advance(now);
     renderer.render(scene, camera);
   }
@@ -319,6 +327,7 @@ export function createView(canvas, world) {
   function dispose() {
     people.dispose();
     animals.dispose();
+    cars.dispose();
     markers.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
     for (const material of new Set(Object.values(materials).flat())) {
@@ -336,6 +345,7 @@ export function createView(canvas, world) {
   return {
     sync, pick, pickResident, pickHarvest, groundAt, setPose, project, pop, render, dispose, markers, setDigHighlight,
     setAnimals: animals.setAnimals,
+    setTraffic: cars.setTraffic,
     setPeople: residents => people.set(residents, target),
   };
 }

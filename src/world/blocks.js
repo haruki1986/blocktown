@@ -71,6 +71,17 @@ export const BLOCKS = {
   factoryChimney: { label: '工場のえんとつ', solid: true, placeable: false, width: 0.48, height: 0.88 },
   saltRim: { label: 'えんでんの ふち', solid: true, placeable: false, height: 0.3 },
   saltBasin: { label: 'えんでんの 池', solid: true, placeable: false, height: 0.13 },
+  binBody: { label: 'ゴミばこ', solid: true, placeable: false, width: 0.52, depth: 0.48, height: 0.56 },
+  collectionWall: { label: 'ゴミ{収集所|しゅうしゅうじょ}の かべ', solid: true, placeable: false },
+  collectionGarage: { label: '車を 入れる ところ', solid: true, placeable: false },
+  collectionRoof: { label: '青い 屋根', solid: true, placeable: false, height: 0.3 },
+  recycleWall: { label: 'リサイクルセンターの かべ', solid: true, placeable: false },
+  recycleDoor: { label: 'リサイクルセンターの 入り口', solid: true, placeable: false },
+  recycleRoof: { label: '緑の 屋根', solid: true, placeable: false, height: 0.26 },
+  recycleSign: { label: 'リサイクルの かんばん', solid: true, placeable: false, height: 0.52 },
+  trafficPost: { label: '細い はしら', solid: true, placeable: false, width: 0.17, depth: 0.17 },
+  busstopRoof: { label: 'バスていの 屋根', solid: true, placeable: false, width: 0.94, depth: 0.83, height: 0.19 },
+  signalBox: { label: 'しんごう', solid: true, placeable: false, width: 0.43, depth: 0.43, height: 0.76 },
 };
 
 export const MAX_HEIGHT = 18;

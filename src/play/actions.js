@@ -5,7 +5,7 @@ import { canDig } from '../economy/dig.js';
 const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park', ...NEW_BUILDING_KINDS]);
 
 export function needsQuiz(kind) {
-  return kind === 'tower';
+  return kind === 'tower' || kind === 'recycle';
 }
 
 export function decideAction({ tool, hit, world, buildings, turnButtonOpen, lastTurns, unlocked }) {

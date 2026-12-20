@@ -268,7 +268,7 @@
     .quest-copy > span { font-weight: normal; }
     .quest-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
     .quest-done { padding: 1px 8px; border-radius: 10px; background: #ffe694; color: #593905; }
-    .quest-required {
+    .quest-required, .quest-recur {
       justify-self: start;
       padding: 2px 8px;
       border-radius: 7px;
@@ -276,6 +276,7 @@
       color: #593905;
       font-weight: bold;
     }
+    .quest-recur { background: #d8eceb; color: #163e49; }
     .economy-bar {
       grid-column: 1 / -1;
       display: flex;
@@ -286,6 +287,10 @@
     header { display: grid; grid-template-columns: auto 1fr; }
     .economy-summary { display: grid; justify-items: start; gap: 4px; }
     #economy-balances { justify-content: flex-start; }
+    #town-metrics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+    #town-metrics[hidden], #town-metrics button[hidden] { display: none; }
+    #town-metrics button { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .metric-sources { margin: 0; padding-inline-start: 1.5em; }
     #food-short { color: #80391e; background: #fff0d3; }
     #food-short[hidden], #pick-power[hidden] { display: none; }
     #pick-power { font-variant-numeric: tabular-nums; }
@@ -461,6 +466,10 @@
         </div>
         <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
       </div>
+      <div id="town-metrics" hidden>
+        <button class="quest-button" type="button" data-metric="trash" aria-haspopup="dialog" hidden></button>
+        <button class="quest-button" type="button" data-metric="traffic" aria-haspopup="dialog" hidden></button>
+      </div>
     </header>
     <div id="camera-tools" role="group" aria-label="見かた">
       <button type="button" data-rotate="-1" aria-label="左に回す">↺</button>
@@ -505,6 +514,11 @@
         <button type="button" data-tool="glassworks" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪟</span>ガラス工場</button>
         <button type="button" data-tool="bakery" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍞</span>パン工場</button>
         <button type="button" data-tool="saltpan" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧂</span><span><ruby>塩田<rt>えんでん</rt></ruby></span></button>
+        <button type="button" data-tool="gomibako" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🗑️</span>ゴミばこ</button>
+        <button type="button" data-tool="collection" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚛</span><span>ゴミ<ruby>収集所<rt>しゅうしゅうじょ</rt></ruby></span></button>
+        <button type="button" data-tool="recycle" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">♻️</span>リサイクルセンター</button>
+        <button type="button" data-tool="busstop" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚏</span>バスてい</button>
+        <button type="button" data-tool="signal" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚦</span>しんごう</button>
         <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
         </div>
       </div>

@@ -5,7 +5,7 @@ import { forgetBuilding, growFarms, growthStage, harvest, isRipe } from '../econ
 import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
-import { placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
+import { isFacility, placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
 import { decideAction, needsQuiz } from '../play/actions.js';
 import { DISTANCE_MAX, homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
 import { QuizHistory } from '../quiz/history.js';
@@ -13,6 +13,8 @@ import { loadQuestions } from '../quiz/questions.js';
 import { ranchAnimals } from '../render/animals.js';
 import { createView } from '../render/view.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
+import { ISSUES, tickRecur, visibleMetrics } from '../town/issues.js';
+import { computeMetrics, movingInBlocked, troubledCount } from '../town/metrics.js';
 import { claim, expandTown, LEVELS, questStates, refill, remainingQuests, unlockedTools } from '../town/progress.js';
 import { moveIn, moveOut } from '../town/residents.js';
 import { nextCell, startCell } from '../town/walk.js';
@@ -33,6 +35,8 @@ const halfwayPitch = (PITCH_TOP + PITCH_SLANT) / 2;
 const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const stepTime = 1000;
 const walkInterval = 100;
+const metricInterval = 10;
+const residentOrder = new Intl.Collator('ja', { numeric: true });
 const standOffsets = [[-0.24, -0.14], [0.24, -0.14], [0, 0.24], [0.32, 0.24]];
 const sameCell = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
 const paidTools = new Set(['shop', 'park', 'tower', ...NEW_BUILDING_KINDS]);
@@ -47,10 +51,14 @@ async function fetchJson(path, signal) {
   return response.json();
 }
 
-function validQuest({ id, level, text, goal, condition } = {}) {
-  if (!LEVELS[level] || typeof id !== 'string' || typeof text !== 'string'
-    || typeof goal !== 'string' || !condition) return false;
+export function validQuest({ id, level, text, goal, condition, recur } = {}) {
+  if (typeof id !== 'string' || typeof text !== 'string' || typeof goal !== 'string' || !condition) return false;
+  if (recur !== undefined && (!Object.hasOwn(ISSUES, recur) || level !== undefined
+    || condition.type !== 'metric' || ISSUES[recur].metric !== condition.name)) return false;
+  if (recur === undefined && !Object.hasOwn(LEVELS, level)) return false;
   const { type, target, n, radius } = condition;
+  if (type === 'metric') return Object.hasOwn(ISSUES, condition.name)
+    && Number.isInteger(condition.below) && condition.below > 0 && condition.below <= 100;
   if (type === 'bridge') return true;
   const count = Number.isInteger(n) && n > 0;
   if (type === 'population' || type === 'harvest' || type === 'dug' || type === 'found') return count;
@@ -321,6 +329,10 @@ export function startTown(container, { profile, town, store }) {
   let economyLoading = true;
   let working = new Set();
   let workingVersion;
+  let metrics;
+  const metricSources = {};
+  let troubledHomes = new Map();
+  let troubledVersion;
   let facilities = new Map();
   let letterEntry;
   let rangeVersion;
@@ -354,10 +366,7 @@ export function startTown(container, { profile, town, store }) {
     if (!economy || workingVersion === world.version) return false;
     workingVersion = world.version;
     working = workingSet(world, buildings, economy.buildings);
-    facilities = new Map(buildings.list().filter(({ kind }) => {
-      const facility = economy.buildings[kind];
-      return facility?.produce || facility?.station || facility?.auto;
-    }).map(building => [building.id, { anchor: buildingAnchor(building), building }]));
+    facilities = new Map(buildings.list().filter(({ kind }) => isFacility(economy.buildings[kind])).map(building => [building.id, { anchor: buildingAnchor(building), building }]));
     return true;
   }
 
@@ -377,6 +386,31 @@ export function startTown(container, { profile, town, store }) {
     view.setAnimals(ranchAnimals(buildings.list()));
   }
 
+  function recalculateMetrics() {
+    if (!economy) return false;
+    syncWorking();
+    metrics = computeMetrics(world, buildings, townState, economy.buildings, working, metricSources);
+    return true;
+  }
+
+  function updateMetricDisplays() {
+    const visible = visibleMetrics(townState);
+    economyUI.updateMetrics(visible, metrics, metricSources);
+    view.setTraffic(visible.includes('traffic') ? metrics?.traffic ?? 0 : 0);
+    const count = metrics ? troubledCount(townState, metrics, visible) : 0;
+    const version = `${world.version}:${townState.residents.length}:${count}`;
+    if (version === troubledVersion) return;
+    troubledVersion = version;
+    troubledHomes = new Map();
+    if (!count) return;
+    const residents = [...townState.residents].sort((a, b) => residentOrder.compare(a.id, b.id));
+    for (const { id, home } of residents.slice(0, count)) {
+      if (troubledHomes.has(home)) continue;
+      const walker = walkers.get(id);
+      if (walker) troubledHomes.set(home, buildingAnchor(walker.home));
+    }
+  }
+
   function getQuestState() {
     const { level, residents } = townState;
     return {
@@ -388,7 +422,7 @@ export function startTown(container, { profile, town, store }) {
     };
   }
 
-  function refreshQuests(townChanged = false) {
+  function refreshQuests(townChanged = false, metricsChanged = false) {
     const workingChanged = syncWorking();
     if (questVersion !== world.version) {
       questVersion = world.version;
@@ -397,11 +431,12 @@ export function startTown(container, { profile, town, store }) {
     const needsJudgment = townState.open.filter(entry => {
       const quest = questById.get(entry.questId);
       return quest && (judged.get(entry.questId)?.residentId !== entry.residentId
+        || (metricsChanged && quest.condition.type === 'metric')
         || ((townChanged || workingChanged) && townConditions.has(quest.condition.type)));
     });
     // A newly opened request gets a first judgment in the current version too.
     if (needsJudgment.length) {
-      const states = questStates({ ...townState, open: needsJudgment }, quests, { world, buildings, working });
+      const states = questStates({ ...townState, open: needsJudgment }, quests, { world, buildings, working, metrics });
       for (const state of states) judged.set(state.questId, { ...state, version: questVersion });
     }
     const residents = new Map(townState.residents.map(resident => [resident.id, resident]));
@@ -414,6 +449,7 @@ export function startTown(container, { profile, town, store }) {
       const walker = walkers.get(residentId);
       if (walker) walker.mark = done ? '★' : '!';
     }
+    updateMetricDisplays();
     questsUI.update();
     economyUI.update(buildingCost(tool), questEntries);
     refreshMarkers();
@@ -435,7 +471,7 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function claimQuest(questId) {
-    const events = claim(townState, quests, questId, { world, buildings, working, questState: judged.get(questId) });
+    const events = claim(townState, quests, questId, { world, buildings, working, metrics, questState: judged.get(questId) });
     if (!events.length) return events;
     const levelUp = events.find(event => event.type === 'levelUp');
     if (levelUp) {
@@ -562,9 +598,13 @@ export function startTown(container, { profile, town, store }) {
     const home = letterEntry && walkers.get(letterEntry.residentId)?.home;
     const condition = letterEntry?.quest.condition;
     const radius = condition?.type === 'near' ? condition.radius : 0;
+    for (const [id, anchor] of troubledHomes) {
+      if (id !== home?.id) signs.set(id, { anchor, text: '😟', kind: 'home' });
+    }
     if (home) {
       const [x, y, z] = buildingAnchor(home);
-      signs.set('home', { anchor: [x, y + 1.05, z], text: `${letterEntry.resident.name}さんの家`, kind: 'home' });
+      const face = troubledHomes.has(home.id) ? ' 😟' : '';
+      signs.set('home', { anchor: [x, y + 1.05, z], text: `${letterEntry.resident.name}さんの家${face}`, kind: 'home' });
       signs.set('home-arrow', { anchor: [x, y, z], text: '⬇', kind: 'arrow' });
     }
     const rangeKey = home && radius ? `${home.id}:${radius}:${world.version}` : '';
@@ -594,11 +634,12 @@ export function startTown(container, { profile, town, store }) {
     turnButton.style.top = `clamp(64px, ${point.y}px, calc(100% - 64px))`;
   }
 
-  function changed(blocks, direction, sound) {
+  function changed(blocks, direction, sound, buildingChanged = false) {
     water.wake();
-    view.pop(blocks, direction);
+    const roadsChanged = view.pop(blocks, direction);
     syncWalkers(performance.now());
-    refreshQuests();
+    const metricsChanged = (roadsChanged || buildingChanged) && recalculateMetrics();
+    refreshQuests(false, metricsChanged);
     sfx.play(sound);
     save();
   }
@@ -644,7 +685,7 @@ export function startTown(container, { profile, town, store }) {
       refill(townState, quests);
     }
     if (kind === 'ranch') syncAnimals();
-    changed(buildingBlocks(building), 'in', 'place');
+    changed(buildingBlocks(building), 'in', 'place', true);
     selectBuilding(building);
   }
 
@@ -800,7 +841,7 @@ export function startTown(container, { profile, town, store }) {
           }
           refill(townState, quests);
         }
-        changed(buildingBlocks(building, stage), 'out', 'erase');
+        changed(buildingBlocks(building, stage), 'out', 'erase', true);
         break;
       }
     }
@@ -824,7 +865,7 @@ export function startTown(container, { profile, town, store }) {
       return;
     }
     lastTurns = selectedBuilding.turns;
-    changed(buildingBlocks(selectedBuilding), 'in', 'turn');
+    changed(buildingBlocks(selectedBuilding), 'in', 'turn', true);
     selectBuilding(selectedBuilding);
   }, { signal });
 
@@ -871,7 +912,13 @@ export function startTown(container, { profile, town, store }) {
     loadingQuests = false;
     quests = loaded;
     questById = new Map(quests.map(quest => [quest.id, quest]));
-    townState.open = townState.open.filter(entry => questById.get(entry.questId)?.level === townState.level);
+    townState.open = townState.open.filter(entry => {
+      const quest = questById.get(entry.questId);
+      return quest && (quest.recur ? quest.recur === townState.recur.open : quest.level === townState.level);
+    });
+    if (Object.hasOwn(ISSUES, townState.recur.open) && !townState.open.some(entry => questById.get(entry.questId).recur)) {
+      townState.recur.open = null;
+    }
     refill(townState, quests);
     refreshQuests();
     save();
@@ -882,18 +929,23 @@ export function startTown(container, { profile, town, store }) {
 
   function advanceEconomy() {
     if (document.hidden) return;
-    const savePeriod = Math.floor(townState.clock / 10);
+    const savePeriod = Math.floor(townState.clock / metricInterval);
     const events = tick(townState, world, buildings, economy.buildings, 1, working);
     if (restPick(townState, 1)) updatePickPower();
     const crafted = tickCraft(townState, economy.recipes, 1, working);
     const factoryEvents = runFactories(townState, buildings, economy.buildings, economy.recipes, 1, working);
     const ripe = growFarms(townState, buildings, economy.buildings, 1, working);
-    const meals = tickFood(townState, buildings, economy.items, 1);
+    const blocked = movingInBlocked(townState, metrics, visibleMetrics(townState));
+    const meals = tickFood(townState, buildings, economy.items, 1, undefined, { blocked });
+    if (meals.some(event => event.type === 'waitingToMoveIn')) {
+      notices.show('こまって いる 人が 多いから、ひっこして くる 人が まって いるよ');
+    }
     const now = performance.now();
     for (const { type, buildingId, item, n } of events) {
       if (type !== 'produced') continue;
-      const { anchor } = facilities.get(buildingId);
-      view.markers.showDelivery(`${economy.items.get(item).icon}+${n}`, anchor, now);
+      const facility = facilities.get(buildingId);
+      if (!facility) continue;
+      view.markers.showDelivery(`${economy.items.get(item).icon}+${n}`, facility.anchor, now);
     }
     const factoryMade = factoryEvents.filter(event => event.type === 'made');
     for (const { buildingId, recipeId } of factoryMade) {
@@ -909,11 +961,14 @@ export function startTown(container, { profile, town, store }) {
       notices.show(`${names.join('、')}が ひっこして きたよ`);
     }
     syncCropLooks();
-    const changed = crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
+    const periodChanged = Math.floor(townState.clock / metricInterval) !== savePeriod;
+    const metricsChanged = periodChanged && recalculateMetrics();
+    const recurring = !loadingQuests && tickRecur(townState, metrics, quests, 1);
+    const changed = recurring || crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
       || events.some(event => event.type !== 'full');
-    if (changed) refreshQuests(true);
+    if (changed || metricsChanged) refreshQuests(Boolean(changed), metricsChanged);
     else economyUI.update(buildingCost(tool), questEntries);
-    if (changed || Math.floor(townState.clock / 10) !== savePeriod) save();
+    if (changed || periodChanged) save();
   }
 
   function saveElapsedTime() {
@@ -940,19 +995,19 @@ export function startTown(container, { profile, town, store }) {
     }
     economyLoading = false;
     if (!economy) return;
-    refreshQuests(true);
+    refreshQuests(true, recalculateMetrics());
     syncCropLooks();
     updateEconomyTimer();
   }
   void openEconomy();
 
   const waterTimer = setInterval(() => {
-    if (!water.busy) return;
+    if (document.hidden || !water.busy) return;
     const { changed: blocks } = water.step();
     if (!blocks.length) return;
-    view.sync(blocks);
+    const roadsChanged = view.sync(blocks);
     syncWalkers(performance.now());
-    refreshQuests();
+    refreshQuests(false, roadsChanged && recalculateMetrics());
   }, WATER_INTERVAL_MS);
   const walkTimer = setInterval(() => walk(performance.now()), walkInterval);
 

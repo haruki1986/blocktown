@@ -3,9 +3,31 @@ import { foodCount, foodVisible } from '../economy/food.js';
 import { roadNeeded } from '../economy/industry.js';
 import { missing } from '../economy/inventory.js';
 import { appendRuby, plainRuby } from '../quiz/ruby.js';
+import { METRIC_TARGET } from '../town/metrics.js';
 import { itemLevel } from '../town/progress.js';
 
 const money = { icon: '💰', name: 'お金' };
+export const metricNames = { trash: 'ゴミ', traffic: '道の こみぐあい' };
+const metricHelp = {
+  trash: {
+    icon: '🗑',
+    sources: { people: '人の くらし', shops: 'お店', production: 'ものを 作る たてもの' },
+    options: [
+      ['gomibako', '少ない お金で おける。', '近くの ゴミだけ へらせる。'],
+      ['collection', '広い はんいの ゴミを へらせる。', 'まちと 道で つなぐ ひつようが ある。'],
+      ['recycle', 'まちの ゴミを へらし、石や ガラスが 少し とどく。', 'たてるのに お金や ざいりょうが たくさん いる。'],
+    ],
+  },
+  traffic: {
+    icon: '🚗',
+    sources: { people: '人の お出かけ', facilities: 'お店や しごとの たてもの', noRoad: '前に 道が ない 家や たてもの' },
+    options: [
+      ['road', '道を 2マスずつ よこに ならべると、車が 通りやすく なる。', '道を ならべる 分、土地を 使う。'],
+      ['busstop', '人が 多い まちで よく はたらく。', '人が 少ないと こみぐあいは 少ししか 下がらない。'],
+      ['signal', '少ない お金で たてられる。', 'こみぐあいは 少しだけ 下がる。'],
+    ],
+  },
+};
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -71,6 +93,8 @@ function button(text, onClick) {
 
 export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal }) {
   const balances = screen.querySelector('#economy-balances');
+  const metricBar = screen.querySelector('#town-metrics');
+  const metricButtons = [...metricBar.querySelectorAll('[data-metric]')];
   const foodShort = screen.querySelector('#food-short');
   const costs = screen.querySelector('#building-cost');
   const inventory = screen.querySelector('#inventory-open');
@@ -80,6 +104,9 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
   const feedback = screen.querySelector('#economy-feedback');
   let craftView;
   let inventoryView;
+  let metricView;
+  let metricValues;
+  let metricSources;
   let summaryVersion;
 
   function itemInfo(id) {
@@ -102,6 +129,7 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
   function page(text, ...children) {
     craftView = undefined;
     inventoryView = undefined;
+    metricView = undefined;
     title.replaceChildren();
     appendRuby(title, text);
     feedback.textContent = '';
@@ -109,6 +137,53 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
     dialog.scrollTop = 0;
     if (!dialog.open) dialog.showModal();
     title.focus({ preventScroll: true });
+  }
+
+  function updateMetricPage() {
+    if (!metricView || !dialog.open) return;
+    const { name, current, reasons } = metricView;
+    current.textContent = `いまの 数字 ${metricValues[name]}`;
+    const ranked = Object.entries(metricSources[name])
+      .filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    reasons.replaceChildren(...(ranked.length
+      ? ranked.map(([source]) => element('li', metricHelp[name].sources[source]))
+      : [element('li', '今は ふえる もとは ないよ')]));
+  }
+
+  function showMetric(name) {
+    const current = element('strong');
+    const reasons = element('ol', '', 'metric-sources');
+    const options = metricHelp[name].options.map(([kind, good, weak]) => {
+      const card = element('section', '', 'economy-card');
+      const label = kind === 'road' ? '2{列|れつ}の 道' : getData().buildings[kind].name;
+      card.append(element('strong', label), element('p', `よい ところ　${good}`),
+        element('p', `よわい ところ　${weak}`));
+      return card;
+    });
+    page(metricNames[name], current, element('p', `めあて ${METRIC_TARGET}より 下`),
+      element('h3', 'どうして ふえるの？'), reasons,
+      element('h3', 'どんな {対策|たいさく}が ある？'), ...options);
+    metricView = { name, current, reasons };
+    updateMetricPage();
+  }
+
+  function updateMetrics(visible, values, sources) {
+    const changed = metricValues !== values;
+    metricValues = values;
+    metricSources = sources;
+    metricBar.hidden = !values || visible.length === 0;
+    for (const node of metricButtons) {
+      const name = node.dataset.metric;
+      const value = values?.[name];
+      node.hidden = value === undefined || !visible.includes(name);
+      if (node.hidden) continue;
+      const face = value < METRIC_TARGET ? '😊' : value < 2 * METRIC_TARGET ? '😐' : '😟';
+      const text = `${metricHelp[name].icon} ${value} ${face}`;
+      if (node.textContent === text) continue;
+      node.textContent = text;
+      node.setAttribute('aria-label', `${metricNames[name]} ${value} ${face}`);
+    }
+    if (changed) updateMetricPage();
   }
 
   function amounts(list) {
@@ -299,12 +374,16 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
   }
 
   inventory.addEventListener('click', showInventory, { signal });
+  for (const node of metricButtons) {
+    node.addEventListener('click', () => showMetric(node.dataset.metric), { signal });
+  }
   screen.querySelector('#economy-close').addEventListener('click', () => dialog.close(), { signal });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     craftView = undefined;
     inventoryView = undefined;
+    metricView = undefined;
   }, { signal });
 
-  return { update, showCraft, showFindQuiz };
+  return { update, updateMetrics, showCraft, showFindQuiz };
 }

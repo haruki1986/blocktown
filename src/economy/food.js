@@ -3,6 +3,7 @@ import { unlockedTools } from '../town/progress.js';
 
 export const HOUSE_LIMIT_FED = 4;
 export const MEAL_INTERVAL = 30;
+const moveInNotified = new WeakSet();
 
 export function foodCount(town, items) {
   let total = 0;
@@ -36,7 +37,7 @@ export function eat(town, items) {
   return { ate, fed: foodCount(town, items) > 0 };
 }
 
-export function tickFood(town, buildings, items, seconds, rand = Math.random) {
+export function tickFood(town, buildings, items, seconds, rand = Math.random, { blocked = false } = {}) {
   if (!Number.isFinite(seconds) || seconds <= 0) return [];
   const elapsed = town.mealClock + seconds;
   if (elapsed > Number.MAX_SAFE_INTEGER) return [];
@@ -54,6 +55,13 @@ export function tickFood(town, buildings, items, seconds, rand = Math.random) {
     if (!fed) break;
     const available = houses.filter(({ id }) => (occupancy.get(id) ?? 0) < HOUSE_LIMIT_FED);
     if (available.length === 0) continue;
+    if (blocked) {
+      if (!moveInNotified.has(town)) {
+        moveInNotified.add(town);
+        events.push({ type: 'waitingToMoveIn' });
+      }
+      continue;
+    }
     const house = available[Math.floor(rand() * available.length)];
     const arrivals = moveIn(town, house, rand, 1);
     occupancy.set(house.id, (occupancy.get(house.id) ?? 0) + arrivals.length);
