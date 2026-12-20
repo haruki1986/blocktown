@@ -31,6 +31,33 @@
     canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
     canvas:active { cursor: grabbing; }
 
+    #weather-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #weather-overlay[data-storm] { background: #243a5750; }
+    #weather-overlay::before {
+      content: '';
+      position: absolute;
+      inset: -100px;
+    }
+    #weather-overlay:is([data-weather="rain"], [data-weather="heavy"])::before {
+      background: repeating-linear-gradient(105deg, transparent 0 35px, #d8f3fd8c 36px 37px, transparent 38px) 0 0 / 100% 54px;
+      mask-image: repeating-linear-gradient(0deg, transparent 0 33px, #000 38px 49px, transparent 54px);
+      animation: rain-fall .55s linear infinite;
+    }
+    #weather-overlay[data-weather="heavy"]::before {
+      background-image: repeating-linear-gradient(105deg, transparent 0 18px, #d8f3fdb3 19px 20px, transparent 21px);
+      animation-duration: .35s;
+    }
+    #weather-overlay[data-weather="snow"]::before {
+      background: radial-gradient(circle, #fff 0 1.5px, transparent 2.5px) 0 0 / 56px 56px,
+        radial-gradient(circle, #fffc 0 2px, transparent 3px) 22px 14px / 56px 56px;
+      animation: snow-fall 4s linear infinite;
+    }
+    @keyframes rain-fall { to { transform: translate(-14px, 54px); } }
+    @keyframes snow-fall { to { transform: translate(56px, 56px); } }
+    @media (prefers-reduced-motion: reduce) {
+      #weather-overlay::before { animation-play-state: paused; }
+    }
+
     header {
       position: fixed;
       inset: 0 0 auto;
@@ -64,6 +91,7 @@
       font-variant-numeric: tabular-nums;
     }
     .town-stats span { white-space: nowrap; }
+    #town-weather { white-space: nowrap; }
     #menu { min-width: 56px; min-height: 56px; padding: 5px 8px; font-size: .74rem; font-weight: bold; pointer-events: auto; }
     #menu:disabled { cursor: default; }
 
@@ -181,9 +209,29 @@
         radial-gradient(circle at 25% 60%, #e7ad74 1.5px, transparent 2px),
         radial-gradient(circle at 45% 75%, #b3774c 1.5px, transparent 2px), #c88e58;
     }
-    #turn {
+    #building-actions {
       position: fixed;
+      z-index: 1;
+      left: clamp(32px, var(--anchor-x), calc(100% - 32px));
+      top: clamp(64px, var(--anchor-y), calc(100% - 64px));
       transform: translateX(-50%);
+      justify-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+    #building-actions:not([hidden]) { display: grid; }
+    #building-actions:has(#repair:not([hidden])) {
+      left: clamp(112px, var(--anchor-x), calc(100% - 112px));
+      top: clamp(64px, var(--anchor-y), max(64px, calc(100% - 190px)));
+      width: min(224px, calc(100vw - 24px));
+    }
+    @media (max-width: 680px) {
+      #building-actions:has(#repair:not([hidden])) {
+        top: clamp(64px, var(--anchor-y), max(64px, calc(100% - 250px)));
+      }
+    }
+    #building-actions button { pointer-events: auto; }
+    #turn {
       width: 64px;
       height: 64px;
       padding: 4px;
@@ -196,12 +244,22 @@
       line-height: 1.1;
     }
 
-    #turn:not([hidden]) { display: grid; place-content: center; justify-items: center; gap: 2px; }
-    #turn:active { background: #fff2b9; }
+    #turn { display: grid; place-content: center; justify-items: center; gap: 2px; }
+    #repair {
+      min-width: 56px;
+      min-height: 56px;
+      padding: 6px 10px;
+      border: 2px solid #24767d;
+      border-radius: 14px;
+      background: #e2f3f4;
+      box-shadow: 0 3px 0 #163e4950;
+      font-size: .85rem;
+      font-weight: bold;
+    }
+    #turn:active, #repair:active { background: #fff2b9; }
     #turn .icon { color: #24767d; font-size: 1.6rem; }
     .player { display: flex; align-items: center; gap: 8px; }
     #message[data-kind="warn"]:not(:empty) { color: #80391e; background: #fff0d3; }
-    #turn { z-index: 1; }
     header, footer, #camera-tools { z-index: 2; }
 
     .quest-controls { display: grid; justify-items: end; width: 100%; max-width: 100%; gap: 8px; }
@@ -450,12 +508,16 @@
 <body>
   <main id="app" aria-label="ブロックのまち"></main>
   <template id="town-screen">
-    <div id="view"><canvas aria-label="まち"></canvas></div>
-    <button id="turn" type="button" hidden><span class="icon" aria-hidden="true">↻</span>まわす</button>
+    <div id="view"><canvas aria-label="まち"></canvas><div id="weather-overlay" aria-hidden="true"></div></div>
+    <div id="building-actions" hidden>
+      <button id="turn" type="button"><span class="icon" aria-hidden="true">↻</span>まわす</button>
+      <button id="repair" type="button" hidden></button>
+    </div>
     <header>
       <div class="player"><h1 id="player-name"></h1><button id="menu" type="button" disabled>メニュー</button></div>
       <div class="readout">
         <div class="town-stats"><span id="town-level"></span><span id="town-population"></span></div>
+        <div id="town-weather" class="town-stats"></div>
         <span id="fps" hidden>– FPS</span>
       </div>
       <div class="economy-bar">
@@ -469,6 +531,7 @@
       <div id="town-metrics" hidden>
         <button class="quest-button" type="button" data-metric="trash" aria-haspopup="dialog" hidden></button>
         <button class="quest-button" type="button" data-metric="traffic" aria-haspopup="dialog" hidden></button>
+        <button class="quest-button" type="button" data-metric="flood" aria-haspopup="dialog" hidden></button>
       </div>
     </header>
     <div id="camera-tools" role="group" aria-label="見かた">
@@ -519,6 +582,8 @@
         <button type="button" data-tool="recycle" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">♻️</span>リサイクルセンター</button>
         <button type="button" data-tool="busstop" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚏</span>バスてい</button>
         <button type="button" data-tool="signal" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚦</span>しんごう</button>
+        <button type="button" data-tool="levee" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span><span><ruby>堤防<rt>ていぼう</rt></ruby></span></button>
+        <button type="button" data-tool="pond" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">💧</span>遊水地</button>
         <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { frontRoads } from '../world/roads.js';
 import { footprint } from '../world/structures.js';
+import { floodRisk } from './disaster.js';
 
 export const METRIC_TARGET = 30;
 
@@ -24,7 +25,7 @@ function roadCapacity(world) {
 }
 
 /** Fills the optional sources object with the contributions before countermeasures. */
-export function computeMetrics(world, buildings, town, data, working, sources = {}) {
+export function computeMetrics(world, buildings, town, data, working, sources = {}, flood = floodRisk(world, buildings)) {
   const list = buildings.list();
   const population = town.residents.length;
   const residentsByHome = new Map();
@@ -69,9 +70,12 @@ export function computeMetrics(world, buildings, town, data, working, sources = 
 
   const capacity = roadCapacity(world) + busStops * Math.min(20, 0.2 * population) + 5 * Math.min(4, signals);
   const demand = Object.values(sources.traffic).reduce((total, value) => total + value, 0);
+  const traffic = Math.min(100, Math.round(50 * demand / Math.max(1, capacity)));
+  sources.flood = { low: flood.ids.size };
   return {
     trash: Math.min(100, Math.round(trash * (recycling ? 0.7 : 1))),
-    traffic: demand === 0 ? 0 : Math.min(100, Math.round(50 * demand / Math.max(1, capacity))),
+    traffic: town.weather?.today === 'snow' ? Math.min(100, Math.round(traffic * 1.1)) : traffic,
+    flood: Math.min(100, flood.ids.size * 10),
   };
 }
 

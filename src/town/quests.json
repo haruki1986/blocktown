@@ -1068,6 +1068,83 @@
     }
   },
   {
+    "id": "q15-01",
+    "level": 15,
+    "required": true,
+    "text": "大雨が ふると、川の 水が あふれるかも。上の 🌊 を おして みてね。",
+    "goal": "大雨の あと、水に つかった たてものを 2つ いかに する",
+    "condition": {
+      "type": "flooded",
+      "most": 2
+    }
+  },
+  {
+    "id": "q15-02",
+    "level": 15,
+    "text": "川ぞいに {堤防|ていぼう}を たてて、水を せき止めよう。",
+    "goal": "{堤防|ていぼう}を 10こ たてる",
+    "condition": {
+      "type": "count",
+      "target": "levee",
+      "n": 10
+    }
+  },
+  {
+    "id": "q15-03",
+    "level": 15,
+    "text": "水を ためる 場所が あると、あふれにくく なるよ。",
+    "goal": "遊水地を 1つ たてる",
+    "condition": {
+      "type": "count",
+      "target": "pond",
+      "n": 1
+    }
+  },
+  {
+    "id": "q15-04",
+    "level": 15,
+    "text": "台風の 風から 家を 守る 木を うえよう。",
+    "goal": "木を 20本に する",
+    "condition": {
+      "type": "count",
+      "target": "tree",
+      "n": 20
+    }
+  },
+  {
+    "id": "q15-05",
+    "level": 15,
+    "text": "{堤防|ていぼう}を 作るのに 石が いるの。とどけて くれる？",
+    "goal": "石を 20こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "stone",
+      "n": 20,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q15-06",
+    "level": 15,
+    "text": "大雨の あぶなさを へらして、あんしんして くらしたいな。",
+    "goal": "大雨の あぶなさを 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "flood",
+      "below": 20
+    }
+  },
+  {
+    "id": "q15-07",
+    "level": 15,
+    "text": "あたらしい 家を たてて、まちを 大きく しよう。",
+    "goal": "人口を 70人に する",
+    "condition": {
+      "type": "population",
+      "n": 70
+    }
+  },
+  {
     "id": "r-trash",
     "recur": "trash",
     "text": "また ゴミが ふえて きたよ。ゴミばこや {収集所|しゅうしゅうじょ}を ふやして みようか。",
@@ -1086,6 +1163,17 @@
     "condition": {
       "type": "metric",
       "name": "traffic",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-flood",
+    "recur": "flood",
+    "text": "また 大雨の あぶなさが ふえて きたよ。{堤防|ていぼう}や 遊水地を 見なおして みようか。",
+    "goal": "大雨の あぶなさを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "flood",
       "below": 30
     }
   }

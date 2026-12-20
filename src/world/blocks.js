@@ -82,6 +82,9 @@ export const BLOCKS = {
   trafficPost: { label: '細い はしら', solid: true, placeable: false, width: 0.17, depth: 0.17 },
   busstopRoof: { label: 'バスていの 屋根', solid: true, placeable: false, width: 0.94, depth: 0.83, height: 0.19 },
   signalBox: { label: 'しんごう', solid: true, placeable: false, width: 0.43, depth: 0.43, height: 0.76 },
+  leveeBank: { label: '{堤防|ていぼう}', solid: true, placeable: false },
+  pondRim: { label: '遊水地の 石の ふち', solid: true, placeable: false, height: 0.3 },
+  pondWater: { label: '遊水地の 水面', solid: true, placeable: false, height: 0.12 },
 };
 
 export const MAX_HEIGHT = 18;

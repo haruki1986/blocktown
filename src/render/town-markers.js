@@ -4,6 +4,7 @@ const style = {
   sign: { size: 32, background: '#fffbee', color: '#163e49', height: 0.45 },
   ripe: { size: 54, background: '#ffe694', color: '#764c0d', height: 0.8 },
   home: { size: 38, background: '#ffe694', color: '#163e49', height: 0.52 },
+  broken: { size: 38, background: '#e2f3f4', color: '#163e49', height: 0.52 },
   arrow: { size: 54, background: '#24767d', color: '#fffbee', height: 0.9 },
   delivery: { size: 38, background: '#e2f3f4', color: '#163e49', height: 0.56 },
 };
@@ -71,22 +72,23 @@ export function createTownMarkers(scene) {
       removeMarker(marker);
       signs.delete(id);
     }
-    for (const [id, { text, anchor, kind = 'sign' }] of entries) {
+    for (const [id, { text, anchor, kind = 'sign', buildingId }] of entries) {
       const marker = signs.get(id) ?? makeMarker(text, kind);
       marker.sprite.position.set(...anchor);
       marker.y = anchor[1];
       marker.bob = kind === 'arrow';
-      if (kind === 'ripe') marker.sprite.userData.harvestId = id;
+      marker.sprite.userData.kind = kind;
+      marker.sprite.userData.buildingId = buildingId ?? id;
       signs.set(id, marker);
     }
   }
 
-  function pickHarvest(raycaster) {
-    const stars = [];
+  function pickBuilding(raycaster, kind) {
+    const candidates = [];
     for (const { sprite } of signs.values()) {
-      if (sprite.userData.harvestId) stars.push(sprite);
+      if (sprite.userData.kind === kind) candidates.push(sprite);
     }
-    return raycaster.intersectObjects(stars, false)[0]?.object.userData.harvestId;
+    return raycaster.intersectObjects(candidates, false)[0]?.object.userData.buildingId;
   }
 
   function setRange(cells) {
@@ -136,5 +138,5 @@ export function createTownMarkers(scene) {
     tileMaterial.dispose();
   }
 
-  return { setSigns, setRange, showDelivery, pickHarvest, advance, dispose };
+  return { setSigns, setRange, showDelivery, pickBuilding, advance, dispose };
 }

@@ -7,7 +7,7 @@ import { METRIC_TARGET } from '../town/metrics.js';
 import { itemLevel } from '../town/progress.js';
 
 const money = { icon: '💰', name: 'お金' };
-export const metricNames = { trash: 'ゴミ', traffic: '道の こみぐあい' };
+export const metricNames = { trash: 'ゴミ', traffic: '道の こみぐあい', flood: '大雨の あぶなさ' };
 const metricHelp = {
   trash: {
     icon: '🗑',
@@ -27,7 +27,31 @@ const metricHelp = {
       ['signal', '少ない お金で たてられる。', 'こみぐあいは 少しだけ 下がる。'],
     ],
   },
+  flood: {
+    icon: '🌊',
+    sources: { low: '川や 海の 近くの ひくい ところの たてもの' },
+    options: [
+      ['levee', 'たてやすい。', '川ぞいに 長く いる。'],
+      ['pond', '少しの {堤防|ていぼう}で すむ。', '土地を つかう。'],
+      [null, '水が こない。', '土を つむ 手間が かかる。', '高い ところに たてる'],
+      [null, '{堤防|ていぼう}を おく すきまが できる。', 'たてなおす 手間が かかる。', '川から 1マス はなして たてる'],
+      [null, '台風の 風から 守る。', '大雨には きかない。', '木を ならべる'],
+    ],
+  },
 };
+
+const seasonNames = { spring: '🌸 春', summer: '🌻 夏', autumn: '🍁 秋', winter: '⛄ 冬' };
+const weatherIcons = { sunny: '☀️', cloudy: '☁️', rain: '🌧️', snow: '❄️', heavy: '⛈️', typhoon: '🌀' };
+
+export function weatherLabel(season, today, forecast) {
+  const tomorrow = forecast ? `　あした ${weatherIcons[forecast.kind]}` : '';
+  return `${seasonNames[season]} ${weatherIcons[today]}${tomorrow}`;
+}
+
+export function repairLabel(cost, itemName) {
+  const amounts = Object.entries(cost).map(([id, n]) => `${plainRuby(itemName(id))} ${n}`);
+  return `🔧 なおす（${amounts.length ? amounts.join('、') : 'ただ'}）`;
+}
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 
@@ -153,9 +177,9 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
   function showMetric(name) {
     const current = element('strong');
     const reasons = element('ol', '', 'metric-sources');
-    const options = metricHelp[name].options.map(([kind, good, weak]) => {
+    const options = metricHelp[name].options.map(([kind, good, weak, title]) => {
       const card = element('section', '', 'economy-card');
-      const label = kind === 'road' ? '2{列|れつ}の 道' : getData().buildings[kind].name;
+      const label = title ?? (kind === 'road' ? '2{列|れつ}の 道' : getData().buildings[kind].name);
       card.append(element('strong', label), element('p', `よい ところ　${good}`),
         element('p', `よわい ところ　${weak}`));
       return card;

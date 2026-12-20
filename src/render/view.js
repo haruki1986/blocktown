@@ -20,6 +20,10 @@ const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 const faces = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 const shineInterval = 500;
 const shineBrightness = 1.3;
+const leafTints = {
+  spring: [1.55, 1.12, 0.8], summer: [0.85, 0.95, 0.8],
+  autumn: [5.2, 0.61, 0.2], winter: [2.5, 1.03, 1.55],
+};
 
 function makeRampGeometry(flatApproach = false) {
   const geometry = new THREE.BoxGeometry(1, 1, 1, 1, 1, flatApproach ? 2 : 1);
@@ -56,7 +60,15 @@ export function createView(canvas, world) {
   const animals = createAnimals(scene);
   const cars = createCars(scene, world, roadHeight);
   const markers = createTownMarkers(scene);
+  const floodGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const floodMaterial = new THREE.MeshBasicMaterial({
+    color: 0x94dff7, opacity: 0.42, transparent: true, depthWrite: false,
+  });
+  const brokenColor = new THREE.Color(0.7, 0.7, 0.7);
+  const regularColor = new THREE.Color(1, 1, 1);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let floodMesh;
+  let broken = new Set();
   let digHighlight = false;
   let digHighlightStart = 0;
   let rocksLit = false;
@@ -95,6 +107,49 @@ export function createView(canvas, world) {
     camera.position.set(x, y, z);
     camera.lookAt(pose.target.x, 0, pose.target.z);
     camera.updateMatrixWorld();
+  }
+
+  function setSeason(season) {
+    materials.leaves.color.setRGB(...leafTints[season]);
+    materials.grass[2].color.setRGB(...(season === 'winter' ? [2.1, 1.05, 3.2] : [1, 1, 1]));
+  }
+
+  function setFlood(cells) {
+    if (!cells.size) {
+      if (floodMesh) floodMesh.count = 0;
+      return;
+    }
+    if (!floodMesh || floodMesh.instanceMatrix.count < cells.size) {
+      if (floodMesh) {
+        scene.remove(floodMesh);
+        floodMesh.dispose();
+      }
+      floodMesh = new THREE.InstancedMesh(floodGeometry, floodMaterial, cells.size);
+      scene.add(floodMesh);
+    }
+    floodMesh.count = cells.size;
+    let index = 0;
+    for (const cell of cells) {
+      const [x, z] = cell.split(',').map(Number);
+      floodMesh.setMatrixAt(index++, matrix.makeTranslation(x, roadHeight + 0.025, z));
+    }
+    floodMesh.instanceMatrix.needsUpdate = true;
+    floodMesh.computeBoundingSphere();
+  }
+
+  function updateBrokenColors({ mesh, entries }) {
+    if (!mesh.instanceColor && !entries.some(({ block }) => broken.has(block.building))) return;
+    for (const { block, index } of entries) {
+      mesh.setColorAt(index, broken.has(block.building) ? brokenColor : regularColor);
+    }
+    mesh.instanceColor.needsUpdate = true;
+  }
+
+  function setBroken(ids) {
+    broken = new Set(ids);
+    for (const [kind, batch] of batches) {
+      if (kind !== 'rock') updateBrokenColors(batch);
+    }
   }
 
   function blockHeight(block) {
@@ -219,6 +274,8 @@ export function createView(canvas, world) {
           writeRockColor(entry, rocksLit && exposed);
         }
         mesh.instanceColor.needsUpdate = true;
+      } else if (mesh.instanceColor || broken.size) {
+        updateBrokenColors(batch);
       }
     }
     return cars.sync(roads);
@@ -299,7 +356,11 @@ export function createView(canvas, world) {
   }
 
   function pickHarvest(screenX, screenY) {
-    return setRay(screenX, screenY) ? markers.pickHarvest(raycaster) : null;
+    return setRay(screenX, screenY) ? markers.pickBuilding(raycaster, 'ripe') : null;
+  }
+
+  function pickBroken(screenX, screenY) {
+    return setRay(screenX, screenY) ? markers.pickBuilding(raycaster, 'broken') : null;
   }
 
   function groundAt(screenX, screenY) {
@@ -329,6 +390,9 @@ export function createView(canvas, world) {
     animals.dispose();
     cars.dispose();
     markers.dispose();
+    floodMesh?.dispose();
+    floodGeometry.dispose();
+    floodMaterial.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
     for (const material of new Set(Object.values(materials).flat())) {
       material.map?.dispose();
@@ -343,7 +407,8 @@ export function createView(canvas, world) {
   resize();
   sync();
   return {
-    sync, pick, pickResident, pickHarvest, groundAt, setPose, project, pop, render, dispose, markers, setDigHighlight,
+    sync, pick, pickResident, pickHarvest, pickBroken, groundAt, setPose, project, pop, render, dispose, markers, setDigHighlight,
+    setSeason, setFlood, setBroken,
     setAnimals: animals.setAnimals,
     setTraffic: cars.setTraffic,
     setPeople: residents => people.set(residents, target),

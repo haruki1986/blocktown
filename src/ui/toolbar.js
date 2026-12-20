@@ -1,7 +1,7 @@
 import { sfx } from '../audio/sfx.js';
 import { cancelCrafts, startCraft, tickCraft } from '../economy/craft.js';
 import { dig, PICK_MAX, restPick } from '../economy/dig.js';
-import { forgetBuilding, growFarms, growthStage, harvest, isRipe } from '../economy/farm.js';
+import { forgetBuilding as forgetFarm, growFarms, growthStage, harvest, isRipe } from '../economy/farm.js';
 import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
@@ -13,17 +13,19 @@ import { loadQuestions } from '../quiz/questions.js';
 import { ranchAnimals } from '../render/animals.js';
 import { createView } from '../render/view.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
+import { floodRisk, forgetBuilding, repair, repairCost, resolveStorm, unusableIds } from '../town/disaster.js';
 import { ISSUES, tickRecur, visibleMetrics } from '../town/issues.js';
 import { computeMetrics, movingInBlocked, troubledCount } from '../town/metrics.js';
 import { claim, expandTown, LEVELS, questStates, refill, remainingQuests, unlockedTools } from '../town/progress.js';
 import { moveIn, moveOut } from '../town/residents.js';
 import { nextCell, startCell } from '../town/walk.js';
+import { createSession, resumeWeather, season, tickWeather } from '../town/weather.js';
 import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { roadNeighbors, roadShape } from '../world/roads.js';
 import { NEW_BUILDING_KINDS, footprint, structureBlocks } from '../world/structures.js';
 import { WATER_INTERVAL_MS, WaterSim } from '../world/water.js';
 import { notices } from './notices.js';
-import { bindEconomy, loadEconomy } from './economy.js';
+import { bindEconomy, loadEconomy, repairLabel, weatherLabel } from './economy.js';
 import { bindQuests } from './quests.js';
 import { openQuiz } from './quiz.js';
 
@@ -40,10 +42,14 @@ const residentOrder = new Intl.Collator('ja', { numeric: true });
 const standOffsets = [[-0.24, -0.14], [0.24, -0.14], [0, 0.24], [0.32, 0.24]];
 const sameCell = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
 const paidTools = new Set(['shop', 'park', 'tower', ...NEW_BUILDING_KINDS]);
-const townConditions = new Set(['have', 'made', 'working', 'harvest', 'population', 'dug', 'found']);
+const townConditions = new Set(['have', 'made', 'working', 'harvest', 'population', 'dug', 'found', 'flooded']);
 const cropLooks = ['farmSprout', 'farmLeaf', 'farmRipe'];
 const rangeGround = new Set(['ground', 'grass', 'soil', 'rock', 'sand']);
 const economyUnavailable = 'ざいりょうの データを よみこめませんでした';
+const forecastNotices = {
+  heavy: 'あした 大雨が ふるよ。じゅんびを しよう',
+  typhoon: 'あした 台風が くるよ。じゅんびを しよう',
+};
 
 async function fetchJson(path, signal) {
   const response = await fetch(path, { signal });
@@ -59,6 +65,7 @@ export function validQuest({ id, level, text, goal, condition, recur } = {}) {
   const { type, target, n, radius } = condition;
   if (type === 'metric') return Object.hasOwn(ISSUES, condition.name)
     && Number.isInteger(condition.below) && condition.below > 0 && condition.below <= 100;
+  if (type === 'flooded') return Number.isSafeInteger(condition.most) && condition.most >= 0;
   if (type === 'bridge') return true;
   const count = Number.isInteger(n) && n > 0;
   if (type === 'population' || type === 'harvest' || type === 'dug' || type === 'found') return count;
@@ -259,7 +266,11 @@ export function startTown(container, { profile, town, store }) {
   container.replaceChildren(screen);
   screen.querySelector('#player-name').textContent = profile.name;
   const canvas = screen.querySelector('canvas');
+  const weatherCard = screen.querySelector('#town-weather');
+  const weatherOverlay = screen.querySelector('#weather-overlay');
+  const buildingActions = screen.querySelector('#building-actions');
   const turnButton = screen.querySelector('#turn');
+  const repairButton = screen.querySelector('#repair');
   const pickPower = screen.querySelector('#pick-power');
   const fps = screen.querySelector('#fps');
   const showFps = new URLSearchParams(window.location.search).has('fps');
@@ -289,6 +300,8 @@ export function startTown(container, { profile, town, store }) {
     return { getTown: () => town, stop: () => screen.remove() };
   }
 
+  const session = createSession();
+  const resumedForecast = resumeWeather(townState);
   const listeners = new AbortController();
   const { signal } = listeners;
   const questionsReady = loadQuestions(path => fetchJson(path, signal)).catch(() => null);
@@ -329,6 +342,13 @@ export function startTown(container, { profile, town, store }) {
   let economyLoading = true;
   let working = new Set();
   let workingVersion;
+  let unusable = unusableIds(townState);
+  let flood;
+  let floodVersion;
+  let displayedFlood;
+  let displayedSeason;
+  let repairLabelVersion;
+  let brokenSigns = new Map();
   let metrics;
   const metricSources = {};
   let troubledHomes = new Map();
@@ -365,7 +385,7 @@ export function startTown(container, { profile, town, store }) {
   function syncWorking() {
     if (!economy || workingVersion === world.version) return false;
     workingVersion = world.version;
-    working = workingSet(world, buildings, economy.buildings);
+    working = workingSet(world, buildings, economy.buildings, unusable);
     facilities = new Map(buildings.list().filter(({ kind }) => isFacility(economy.buildings[kind])).map(building => [building.id, { anchor: buildingAnchor(building), building }]));
     return true;
   }
@@ -386,10 +406,59 @@ export function startTown(container, { profile, town, store }) {
     view.setAnimals(ranchAnimals(buildings.list()));
   }
 
+  function syncUnusable() {
+    unusable = unusableIds(townState);
+    workingVersion = undefined;
+  }
+
+  function syncBrokenSigns() {
+    brokenSigns = new Map();
+    if (!townState.broken.length) return;
+    const ids = new Set(townState.broken);
+    for (const building of buildings.list()) {
+      if (!ids.has(building.id)) continue;
+      const [x, y, z] = buildingAnchor(building);
+      brokenSigns.set(building.id, { anchor: [x, y + 0.48, z], text: '🔧', kind: 'broken', buildingId: building.id });
+    }
+  }
+
+  function applyFlood() {
+    if (townState.weather.storm?.kind !== 'heavy' || displayedFlood === flood) return;
+    // Do not add outdated exposure to a storm's running total after a terrain edit.
+    if (floodVersion !== world.version) return;
+    const flooded = new Set(townState.weather.flooded);
+    for (const id of flood.ids) flooded.add(id);
+    if (flooded.size !== townState.weather.flooded.length) {
+      townState.weather.flooded = [...flooded];
+      syncUnusable();
+    }
+    displayedFlood = flood;
+    view.setFlood(flood.cells);
+  }
+
+  function updateFloodRisk() {
+    if (floodVersion === world.version) return;
+    flood = floodRisk(world, buildings);
+    floodVersion = world.version;
+  }
+
+  function updateWeatherDisplay() {
+    const currentSeason = season(townState);
+    if (currentSeason !== displayedSeason) {
+      displayedSeason = currentSeason;
+      view.setSeason(currentSeason);
+    }
+    const { today, forecast, storm } = townState.weather;
+    const label = weatherLabel(currentSeason, today, forecast);
+    if (weatherCard.textContent !== label) weatherCard.textContent = label;
+    if (weatherOverlay.dataset.weather !== today) weatherOverlay.dataset.weather = today;
+    weatherOverlay.toggleAttribute('data-storm', Boolean(storm));
+  }
+
   function recalculateMetrics() {
     if (!economy) return false;
     syncWorking();
-    metrics = computeMetrics(world, buildings, townState, economy.buildings, working, metricSources);
+    metrics = computeMetrics(world, buildings, townState, economy.buildings, working, metricSources, flood);
     return true;
   }
 
@@ -582,6 +651,7 @@ export function startTown(container, { profile, town, store }) {
   function refreshMarkers() {
     const signs = new Map();
     for (const [id, { anchor, building }] of facilities) {
+      if (unusable.has(id)) continue;
       const [x, y, z] = anchor;
       const raised = [x, y + 0.55, z];
       const { produce, auto } = economy.buildings[building.kind];
@@ -601,6 +671,7 @@ export function startTown(container, { profile, town, store }) {
     for (const [id, anchor] of troubledHomes) {
       if (id !== home?.id) signs.set(id, { anchor, text: '😟', kind: 'home' });
     }
+    for (const [id, sign] of brokenSigns) signs.set(`broken:${id}`, sign);
     if (home) {
       const [x, y, z] = buildingAnchor(home);
       const face = troubledHomes.has(home.id) ? ' 😟' : '';
@@ -628,16 +699,30 @@ export function startTown(container, { profile, town, store }) {
 
   function updateTurnButton() {
     const point = selectedBuilding && view.project(...turnAnchor);
-    turnButton.hidden = !point;
+    buildingActions.hidden = !point;
     if (!point) return;
-    turnButton.style.left = `clamp(32px, ${point.x}px, calc(100% - 32px))`;
-    turnButton.style.top = `clamp(64px, ${point.y}px, calc(100% - 64px))`;
+    const { id, kind } = selectedBuilding;
+    repairButton.hidden = !economy || !brokenSigns.has(id);
+    if (!repairButton.hidden) {
+      const version = `${id}:${profile.difficulty}`;
+      if (repairLabelVersion !== version) {
+        repairLabelVersion = version;
+        repairButton.textContent = repairLabel(repairCost(kind, economy.buildings, profile.difficulty), itemName);
+      }
+    }
+    buildingActions.style.setProperty('--anchor-x', `${point.x}px`);
+    buildingActions.style.setProperty('--anchor-y', `${point.y}px`);
   }
 
   function changed(blocks, direction, sound, buildingChanged = false) {
     water.wake();
     const roadsChanged = view.pop(blocks, direction);
     syncWalkers(performance.now());
+    if (buildingChanged) {
+      updateFloodRisk();
+      applyFlood();
+      syncBrokenSigns();
+    }
     const metricsChanged = (roadsChanged || buildingChanged) && recalculateMetrics();
     refreshQuests(false, metricsChanged);
     sfx.play(sound);
@@ -720,6 +805,7 @@ export function startTown(container, { profile, town, store }) {
   }
 
   function collectHarvest(building) {
+    if (unusable.has(building.id)) return false;
     const bonus = harvest(townState, building, economy.buildings);
     if (!bonus) return false;
     const label = deliveryLabel(bonus);
@@ -778,6 +864,11 @@ export function startTown(container, { profile, town, store }) {
       digAt(x, y, time);
       return;
     }
+    const brokenId = tool !== 'erase' && brokenSigns.size && view.pickBroken(x, y);
+    if (brokenId) {
+      selectBuilding(buildings.list().find(building => building.id === brokenId));
+      return;
+    }
     const star = tool !== 'erase' && facilities.get(view.pickHarvest(x, y))?.building;
     if (star && collectHarvest(star)) return;
     const residentId = view.pickResident(x, y);
@@ -788,7 +879,11 @@ export function startTown(container, { profile, town, store }) {
     const hit = view.pick(x, y);
     const target = hit && buildings.at(hit.x, hit.y, hit.z);
     if (tool !== 'erase' && target && economy && collectHarvest(target)) return;
-    if (tool !== 'erase' && target && economy?.buildings[target.kind]?.station) {
+    if (tool !== 'erase' && target && brokenSigns.has(target.id) && target !== selectedBuilding) {
+      selectBuilding(target);
+      return;
+    }
+    if (tool !== 'erase' && target && !unusable.has(target.id) && economy?.buildings[target.kind]?.station) {
       selectBuilding(target);
       economyUI.showCraft(target);
       return;
@@ -831,7 +926,10 @@ export function startTown(container, { profile, town, store }) {
         if (!buildings.remove(action.id)) break;
         const stage = cropStages.get(building.id);
         cropStages.delete(building.id);
+        forgetFarm(townState, building.id);
         forgetBuilding(townState, building.id);
+        if (unusable.has(building.id)) syncUnusable();
+        if (brokenSigns.has(building.id)) view.setBroken(townState.broken);
         if (building.kind === 'ranch') syncAnimals();
         refundBuilding(building);
         if (building.kind === 'house') {
@@ -869,6 +967,24 @@ export function startTown(container, { profile, town, store }) {
     selectBuilding(selectedBuilding);
   }, { signal });
 
+  repairButton.addEventListener('click', () => {
+    if (!economy || !selectedBuilding || !brokenSigns.has(selectedBuilding.id)) return;
+    const { id, kind } = selectedBuilding;
+    const result = repair(townState, id, kind, economy.buildings, profile.difficulty);
+    if (!result.ok) {
+      placementBlocked(`${itemName(result.missing)}が たりないよ`);
+      return;
+    }
+    syncUnusable();
+    view.setBroken(townState.broken);
+    syncBrokenSigns();
+    updateTurnButton();
+    refreshQuests(true, recalculateMetrics());
+    save();
+    sfx.play('claim');
+    notices.show('なおったよ！');
+  }, { signal });
+
   for (const button of toolButtons) {
     button.addEventListener('click', () => {
       if (!unlocked.has(button.dataset.tool)) {
@@ -884,6 +1000,10 @@ export function startTown(container, { profile, town, store }) {
     }, { signal });
   }
 
+  if (townState.broken.length) view.setBroken(townState.broken);
+  syncBrokenSigns();
+  updateWeatherDisplay();
+  if (resumedForecast) notices.show(forecastNotices[resumedForecast.kind]);
   syncWalkers(performance.now());
   syncAnimals();
   refreshQuests();
@@ -927,16 +1047,55 @@ export function startTown(container, { profile, town, store }) {
 
   let economyTimer;
 
+  function advanceWeather(periodChanged) {
+    const forced = townState.open.some(({ questId }) => questId === 'q15-01') && !townState.cleared.includes('q15-01');
+    const events = tickWeather(townState, 1, { rand: Math.random, session, forced });
+    if (periodChanged) updateFloodRisk();
+    applyFlood();
+    const messages = [];
+    for (const { type, kind } of events) {
+      if (type === 'forecast') messages.push(forecastNotices[kind]);
+      if (type === 'storm') {
+        messages.push(kind === 'heavy' ? '大雨が ふって きたよ' : '台風が きたよ');
+        if (kind === 'heavy' && profile.difficulty === 'easy') {
+          messages.push('水に つかった たてものは、水が 引くまで つかえないよ');
+        }
+      }
+      if (type === 'stormEnd') {
+        const damaged = resolveStorm(townState, kind, { buildings, difficulty: profile.difficulty, rand: Math.random });
+        if (kind === 'heavy') {
+          view.setFlood(new Set());
+          displayedFlood = undefined;
+          messages.push(`雨が やんだよ。水に つかった たてものは ${townState.weather.lastFlooded}こ だったよ`);
+        } else messages.push('台風が すぎたよ');
+        if (damaged.length) {
+          view.setBroken(townState.broken);
+          syncBrokenSigns();
+        }
+        if (townState.broken.length) {
+          messages.push(`こわれた たてものが ${townState.broken.length}こ あるよ。🔧を おして なおそう`);
+        }
+        syncUnusable();
+      }
+    }
+    updateWeatherDisplay();
+    return messages;
+  }
+
   function advanceEconomy() {
     if (document.hidden) return;
-    const savePeriod = Math.floor(townState.clock / metricInterval);
+    const periodChanged = Math.floor((townState.clock + 1) / metricInterval) !== Math.floor(townState.clock / metricInterval);
+    const snow = townState.weather.today === 'snow';
+    const weatherMessages = advanceWeather(periodChanged);
+    const workingChanged = syncWorking();
     const events = tick(townState, world, buildings, economy.buildings, 1, working);
     if (restPick(townState, 1)) updatePickPower();
     const crafted = tickCraft(townState, economy.recipes, 1, working);
     const factoryEvents = runFactories(townState, buildings, economy.buildings, economy.recipes, 1, working);
-    const ripe = growFarms(townState, buildings, economy.buildings, 1, working);
+    const rain = townState.weather.today === 'rain' || townState.weather.today === 'heavy';
+    const ripe = growFarms(townState, buildings, economy.buildings, rain ? 1.5 : 1, working);
     const blocked = movingInBlocked(townState, metrics, visibleMetrics(townState));
-    const meals = tickFood(townState, buildings, economy.items, 1, undefined, { blocked });
+    const meals = tickFood(townState, buildings, economy.items, 1, undefined, { blocked, unusable });
     if (meals.some(event => event.type === 'waitingToMoveIn')) {
       notices.show('こまって いる 人が 多いから、ひっこして くる 人が まって いるよ');
     }
@@ -961,14 +1120,15 @@ export function startTown(container, { profile, town, store }) {
       notices.show(`${names.join('、')}が ひっこして きたよ`);
     }
     syncCropLooks();
-    const periodChanged = Math.floor(townState.clock / metricInterval) !== savePeriod;
-    const metricsChanged = periodChanged && recalculateMetrics();
+    const metricsChanged = (periodChanged || workingChanged || snow !== (townState.weather.today === 'snow')) && recalculateMetrics();
     const recurring = !loadingQuests && tickRecur(townState, metrics, quests, 1);
-    const changed = recurring || crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
+    const changed = workingChanged || weatherMessages.length > 0 || recurring
+      || crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
       || events.some(event => event.type !== 'full');
     if (changed || metricsChanged) refreshQuests(Boolean(changed), metricsChanged);
     else economyUI.update(buildingCost(tool), questEntries);
     if (changed || periodChanged) save();
+    if (weatherMessages.length) notices.show(weatherMessages.join('。'));
   }
 
   function saveElapsedTime() {
@@ -995,6 +1155,7 @@ export function startTown(container, { profile, town, store }) {
     }
     economyLoading = false;
     if (!economy) return;
+    updateFloodRisk();
     refreshQuests(true, recalculateMetrics());
     syncCropLooks();
     updateEconomyTimer();

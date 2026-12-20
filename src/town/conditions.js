@@ -64,6 +64,11 @@ export function evaluate(condition, { world, buildings, town, resident, working,
       const current = metrics?.[name] ?? null;
       return { done: current !== null && current < below, current, target: below };
     }
+    case 'flooded': {
+      const { most } = condition;
+      const current = town.weather?.lastFlooded ?? null;
+      return { done: current !== null && current <= most, current, target: most };
+    }
     case 'harvest':
       return result(town.harvested ?? 0, n);
     case 'dug':

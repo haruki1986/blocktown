@@ -17,6 +17,7 @@ export const LEVELS = {
   12: { need: 5, unlock: ['saltpan'], expand: 4, hill: true },
   13: { need: 4, unlock: ['gomibako', 'collection', 'recycle'] },
   14: { need: 4, unlock: ['busstop', 'signal'] },
+  15: { need: 4, unlock: ['levee', 'pond'] },
 };
 
 export function unlockedTools(level) {
@@ -104,7 +105,7 @@ export function claim(town, quests, questId, ctx, rand = Math.random) {
   const { type, item, n, deliver } = quest.condition;
   const cached = ctx.questState;
   const changesOutsideWorld = type === 'have' || type === 'made' || type === 'working'
-    || type === 'harvest' || type === 'dug' || type === 'found' || type === 'metric';
+    || type === 'harvest' || type === 'dug' || type === 'found' || type === 'metric' || type === 'flooded';
   const done = !changesOutsideWorld && cached && cached.version === ctx.world.version
     && cached.questId === questId && cached.residentId === entry.residentId
     ? cached.done : evaluateQuest(entry, quest, town, ctx).done;

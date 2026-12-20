@@ -37,7 +37,7 @@ export function eat(town, items) {
   return { ate, fed: foodCount(town, items) > 0 };
 }
 
-export function tickFood(town, buildings, items, seconds, rand = Math.random, { blocked = false } = {}) {
+export function tickFood(town, buildings, items, seconds, rand = Math.random, { blocked = false, unusable = new Set() } = {}) {
   if (!Number.isFinite(seconds) || seconds <= 0) return [];
   const elapsed = town.mealClock + seconds;
   if (elapsed > Number.MAX_SAFE_INTEGER) return [];
@@ -45,7 +45,7 @@ export function tickFood(town, buildings, items, seconds, rand = Math.random, { 
   const events = [];
   const meals = Math.floor(elapsed / MEAL_INTERVAL);
   if (meals === 0) return events;
-  const houses = buildings.list().filter(building => building.kind === 'house');
+  const houses = buildings.list().filter(building => building.kind === 'house' && !unusable.has(building.id));
   if (houses.length === 0 && town.residents.length === 0) return events;
   const occupancy = new Map();
   for (const { home } of town.residents) occupancy.set(home, (occupancy.get(home) ?? 0) + 1);

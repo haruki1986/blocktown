@@ -283,6 +283,7 @@ export function makeMaterials() {
   const edge = texture('soil', 'grassEdge');
   const roadEdge = new THREE.MeshLambertMaterial({ color: 0x383b40 });
   const roadFaces = top => [roadEdge, roadEdge, top, roadEdge, roadEdge, roadEdge];
+  const water = texture('water');
   const roads = Object.fromEntries(Object.keys(roadMarkings).map(shape => [
     `road:${shape}`, roadFaces(texture('road', shape)),
   ]));
@@ -319,7 +320,7 @@ export function makeMaterials() {
     grass: [edge, edge, grass, soil, edge, edge],
     soil,
     ...roads,
-    water: texture('water'),
+    water,
     wall,
     door: [wall, wall, wall, wall, texture('wall', 'door'), wall],
     window: [wall, wall, wall, wall, texture('wall', 'window'), wall],
@@ -395,6 +396,9 @@ export function makeMaterials() {
     trafficPost: trafficMetal,
     busstopRoof: [busstopEdge, busstopEdge, texture('collectionBlue'), busstopEdge, busstopEdge, busstopEdge],
     signalBox: [signalLights, signalLights, trafficMetal, trafficMetal, signalLights, signalLights],
+    leveeBank: [rock, rock, grass, soil, rock, rock],
+    pondRim: rock,
+    pondWater: [rock, rock, water, rock, rock, rock],
   };
 }
 

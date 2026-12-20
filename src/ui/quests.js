@@ -12,6 +12,7 @@ export const toolNames = {
   bakery: 'パン工場', saltpan: 'えんでん',
   gomibako: 'ゴミばこ', collection: 'ゴミ{収集所|しゅうしゅうじょ}', recycle: 'リサイクルセンター',
   busstop: 'バスてい', signal: 'しんごう',
+  levee: '{堤防|ていぼう}', pond: '遊水地',
 };
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
@@ -30,17 +31,25 @@ function portrait(resident) {
   return face;
 }
 
-function progress({ quest, current, target, done }, itemName) {
+export function floodedProgressText(current, target) {
+  return current === null ? 'まだ 大雨が ふって いないよ'
+    : `この前の 大雨で つかった たてもの ${current}こ（めあて ${target}こ いか）${current > target ? '。つぎに まちを ひらくと、また 大雨が くるよ' : ''}`;
+}
+
+function progressText({ quest, current, target }, itemName) {
   const { type, name, item, target: kind } = quest.condition;
+  if (type === 'flooded') return floodedProgressText(current, target);
+  if (type === 'metric') return `いまの ${metricNames[name]} ${current ?? '－'}（めあて ${target}より 下）`;
   const label = item ? itemName(item) : {
     connected: '道', bridge: 'はし', population: '人口', harvest: '★', dug: 'ほった 数', found: '見つけた 数',
   }[type]
     ?? plainRuby(toolNames[kind] ?? '');
-  const text = type === 'metric'
-    ? `いまの ${metricNames[name]} ${current ?? '－'}（めあて ${target}より 下）`
-    : `${label} ${Math.min(current, target)}/${target}`;
-  const detail = element('span', text, 'quest-progress');
-  if (done) detail.append(element('strong', 'できた！', 'quest-done'));
+  return `${label} ${Math.min(current, target)}/${target}`;
+}
+
+function progress(entry, itemName) {
+  const detail = element('span', progressText(entry, itemName), 'quest-progress');
+  if (entry.done) detail.append(element('strong', 'できた！', 'quest-done'));
   return detail;
 }
 

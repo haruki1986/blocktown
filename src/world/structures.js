@@ -4,7 +4,7 @@ export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
   ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school',
     'farm', 'fishport', 'ranch', 'orchard', 'apiary', 'flower',
     'mine', 'brickworks', 'glassworks', 'bakery', 'saltpan',
-    'gomibako', 'collection', 'recycle', 'busstop', 'signal']
+    'gomibako', 'collection', 'recycle', 'busstop', 'signal', 'levee', 'pond']
 ));
 
 const farmCrops = ['farmSprout', 'farmLeaf', 'farmRipe'];
@@ -226,6 +226,16 @@ export function structureBlocks(kind, x, y, z, turns, { id = '', stage = 0 } = {
     case 'signal':
       add(0, 0, 0, 'trafficPost');
       add(0, 1, 0, 'signalBox');
+      break;
+    case 'levee':
+      add(0, 0, 0, 'leveeBank');
+      break;
+    case 'pond':
+      for (const dz of [-1, 0, 1]) {
+        for (const dx of [-1, 0, 1]) {
+          add(dx, 0, dz, dx === 0 && dz === 0 ? 'pondWater' : 'pondRim');
+        }
+      }
       break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);

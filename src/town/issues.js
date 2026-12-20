@@ -3,6 +3,7 @@ import { METRIC_TARGET } from './metrics.js';
 export const ISSUES = {
   trash: { level: 13, metric: 'trash' },
   traffic: { level: 14, metric: 'traffic' },
+  flood: { level: 15, metric: 'flood' },
 };
 
 export function visibleMetrics(town) {

@@ -16,8 +16,14 @@ const incomeInterval = 20;
 
 export function placementProblem(kind, world, buildings, x, y, z, turns, data) {
   const near = data[kind]?.near;
-  if (!near) return null;
+  const floodBarrier = kind === 'levee' || kind === 'pond';
+  if (!near && !floodBarrier) return null;
   const cells = footprint({ kind, x, y, z, turns });
+  if (floodBarrier && cells.some(({ x, y, z }) =>
+    world.get(x, y, z)?.kind === 'water' || world.get(x, y - 1, z)?.kind === 'water')) {
+    return '地面の 上に たててね';
+  }
+  if (!near) return null;
   return within(cells, resourcesOf(near.kind, world, buildings), near.radius) ? null : placementMessages[near.kind];
 }
 
@@ -63,7 +69,7 @@ export function isFacility(facility) {
   return Boolean(facility?.produce || facility?.station || facility?.auto || facility?.service);
 }
 
-export function workingSet(world, buildings, data) {
+export function workingSet(world, buildings, data, unusable = new Set()) {
   const list = buildings.list();
   const connectedRoads = new Set();
   for (const home of list.filter(building => building.kind === 'house')) {
@@ -74,6 +80,7 @@ export function workingSet(world, buildings, data) {
   }
   if (connectedRoads.size === 0) return new Set();
   return new Set(list.filter(building => {
+    if (unusable.has(building.id)) return false;
     const facility = data[building.kind];
     return isFacility(facility)
       && frontRoads(world, footprint(building)).some(road => connectedRoads.has(roadKey(road)));

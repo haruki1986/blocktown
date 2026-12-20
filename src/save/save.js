@@ -2,6 +2,7 @@ import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
 import { PICK_MAX, PICK_SECONDS } from '../economy/dig.js';
 import { FACTORY_SECONDS } from '../economy/factory.js';
 import { createRecurringIssue, LOOKS } from '../town/residents.js';
+import { createWeather, FORECAST_SECONDS, STORM_SECONDS, YEAR_SECONDS } from '../town/weather.js';
 import { isKind } from '../world/blocks.js';
 import { Buildings } from '../world/buildings.js';
 import { NEW_BUILDING_KINDS } from '../world/structures.js';
@@ -100,6 +101,30 @@ function validRecurringIssue(recur) {
   return isRecord(recur) && recurringIssues.has(recur.open) && nonNegative(recur.rest);
 }
 
+const weatherKinds = new Set(['sunny', 'cloudy', 'rain', 'snow', 'heavy', 'typhoon']);
+
+function validStorm(storm, duration) {
+  return storm === null || (isRecord(storm) && (storm.kind === 'heavy' || storm.kind === 'typhoon')
+    && Number.isFinite(storm.left) && storm.left > 0 && storm.left <= duration);
+}
+
+function validWeather(weather) {
+  return isRecord(weather) && nonNegative(weather.clock) && weather.clock <= YEAR_SECONDS - 1
+    && weatherKinds.has(weather.today) && validStorm(weather.forecast, FORECAST_SECONDS)
+    && validStorm(weather.storm, STORM_SECONDS)
+    && Array.isArray(weather.flooded) && weather.flooded.every(isId)
+    && (weather.lastFlooded === null || (Number.isSafeInteger(weather.lastFlooded) && weather.lastFlooded >= 0));
+}
+
+function copyWeather(weather) {
+  return {
+    ...weather,
+    forecast: weather.forecast && { ...weather.forecast },
+    storm: weather.storm && { ...weather.storm },
+    flooded: [...weather.flooded],
+  };
+}
+
 function validEconomy({ money, items, crafts, made, clock, growth = {}, harvested = 0, mealClock = 0 }) {
   return Number.isSafeInteger(money) && money >= 0 && validCounts(items, 200) && validCounts(made)
     && nonNegative(clock) && nonNegative(harvested) && nonNegative(mealClock)
@@ -150,7 +175,9 @@ function validWorld(data) {
 export function migrate(data) {
   if (data?.version !== SAVE_VERSION || !validWorld(data) || !validTown(data)
     || !validEconomy(data) || !validExploration(data)
-    || (data.recur !== undefined && !validRecurringIssue(data.recur))) return null;
+    || (data.recur !== undefined && !validRecurringIssue(data.recur))
+    || (data.weather !== undefined && !validWeather(data.weather))
+    || (data.broken !== undefined && (!Array.isArray(data.broken) || !data.broken.every(isId)))) return null;
   const houses = data.buildings.filter(building => building.kind === 'house');
   const houseIds = new Set(houses.map(house => house.id));
   const residents = data.residents.filter(resident => houseIds.has(resident.home));
@@ -166,6 +193,8 @@ export function migrate(data) {
     pick: data.pick ?? PICK_MAX, pickClock: data.pickClock ?? 0, dug: data.dug ?? 0,
     found: [...(data.found ?? [])], factoryClock: data.factoryClock ?? 0,
     recur: data.recur === undefined ? createRecurringIssue() : { ...data.recur },
+    weather: data.weather === undefined ? createWeather() : copyWeather(data.weather),
+    broken: [...(data.broken ?? [])],
   };
 }
 
@@ -188,7 +217,7 @@ function copyBlock(block) {
 function copyTown({
   level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
   growth = {}, harvested = 0, mealClock = 0, pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0,
-  recur = createRecurringIssue(),
+  recur = createRecurringIssue(), weather = createWeather(), broken = [],
 }) {
   return {
     level,
@@ -212,6 +241,8 @@ function copyTown({
     found: [...found],
     factoryClock,
     recur: { ...recur },
+    weather: copyWeather(weather),
+    broken: [...broken],
   };
 }
 

@@ -60,5 +60,7 @@
   "signal": {
     "name": "しんごう", "level": 14, "cost": { "money": 15, "iron": 1 },
     "near": { "kind": "road", "radius": 1 }
-  }
+  },
+  "levee": { "name": "{堤防|ていぼう}", "level": 15, "cost": { "money": 5, "stone": 2 } },
+  "pond": { "name": "遊水地", "level": 15, "cost": { "money": 80, "wood": 10, "stone": 10 } }
 }
