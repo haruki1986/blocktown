@@ -1,4 +1,6 @@
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
+import { PICK_MAX, PICK_SECONDS } from '../economy/dig.js';
+import { FACTORY_SECONDS } from '../economy/factory.js';
 import { LOOKS } from '../town/residents.js';
 import { isKind } from '../world/blocks.js';
 import { Buildings } from '../world/buildings.js';
@@ -18,6 +20,12 @@ const OLD_TOWN_KEY_PREFIX = 'blocktown:oldtown:';
 const difficulties = new Set(['easy', 'normal', 'hard']);
 const legacyBuildingKinds = new Set(['house', 'tree', 'tower', 'shop', 'park']);
 const buildingKinds = new Set([...legacyBuildingKinds, ...NEW_BUILDING_KINDS]);
+// Keep these IDs in sync with economy/finds.json so saves can be read synchronously.
+const findIds = new Set([
+  'ammonite', 'trilobite', 'crystal', 'sharktooth', 'fern', 'pyrite',
+  'fishfossil', 'amethyst', 'footprint', 'amber', 'garnet', 'dinobone',
+]);
+export const FIND_IDS = [...findIds];
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -96,6 +104,14 @@ function validEconomy({ money, items, crafts, made, clock, growth = {}, harveste
     && new Set(crafts.map(craft => craft.buildingId)).size === crafts.length;
 }
 
+function validExploration({ pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0 }) {
+  return Number.isInteger(pick) && pick >= 0 && pick <= PICK_MAX
+    && nonNegative(pickClock) && pickClock < PICK_SECONDS
+    && Number.isSafeInteger(dug) && dug >= 0
+    && Array.isArray(found) && found.every(id => findIds.has(id)) && new Set(found).size === found.length
+    && nonNegative(factoryClock) && factoryClock < FACTORY_SECONDS;
+}
+
 function validWorld(data) {
   if (!isRecord(data) || !validBounds(data.bounds)
     || !Array.isArray(data.blocks) || !Array.isArray(data.buildings) || !isTurns(data.lastTurns)) {
@@ -127,7 +143,8 @@ function validWorld(data) {
 
 /** @param {unknown} data @returns {TownSave|null} */
 export function migrate(data) {
-  if (data?.version !== SAVE_VERSION || !validWorld(data) || !validTown(data) || !validEconomy(data)) return null;
+  if (data?.version !== SAVE_VERSION || !validWorld(data) || !validTown(data)
+    || !validEconomy(data) || !validExploration(data)) return null;
   const houses = data.buildings.filter(building => building.kind === 'house');
   const houseIds = new Set(houses.map(house => house.id));
   const residents = data.residents.filter(resident => houseIds.has(resident.home));
@@ -138,7 +155,11 @@ export function migrate(data) {
   const buildingIds = new Set(data.buildings.map(building => building.id));
   const growth = Object.fromEntries(Object.entries(data.growth ?? {}).filter(([id]) => buildingIds.has(id)));
   const crafts = data.crafts.filter(craft => buildingIds.has(craft.buildingId));
-  return { ...data, residents, open, crafts, growth, harvested: data.harvested ?? 0, mealClock: data.mealClock ?? 0 };
+  return {
+    ...data, residents, open, crafts, growth, harvested: data.harvested ?? 0, mealClock: data.mealClock ?? 0,
+    pick: data.pick ?? PICK_MAX, pickClock: data.pickClock ?? 0, dug: data.dug ?? 0,
+    found: [...(data.found ?? [])], factoryClock: data.factoryClock ?? 0,
+  };
 }
 
 /** @internal */
@@ -159,7 +180,7 @@ function copyBlock(block) {
 /** @param {Town} town @returns {Town} */
 function copyTown({
   level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
-  growth = {}, harvested = 0, mealClock = 0,
+  growth = {}, harvested = 0, mealClock = 0, pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0,
 }) {
   return {
     level,
@@ -177,6 +198,11 @@ function copyTown({
     growth: { ...growth },
     harvested,
     mealClock,
+    pick,
+    pickClock,
+    dug,
+    found: [...found],
+    factoryClock,
   };
 }
 

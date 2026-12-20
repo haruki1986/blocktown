@@ -16,6 +16,9 @@ const rampHeight = roadHeight + 1;
 const lowerRockColor = new THREE.Color(0.78, 0.83, 0.72);
 const upperRockColor = new THREE.Color(2, 1.15, 0.6);
 const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
+const faces = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+const shineInterval = 500;
+const shineBrightness = 1.3;
 
 function makeRampGeometry(flatApproach = false) {
   const geometry = new THREE.BoxGeometry(1, 1, 1, 1, 1, flatApproach ? 2 : 1);
@@ -51,6 +54,11 @@ export function createView(canvas, world) {
   const people = createPeople(scene, camera);
   const animals = createAnimals(scene);
   const markers = createTownMarkers(scene);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let digHighlight = false;
+  let digHighlightStart = 0;
+  let rocksLit = false;
+  let exposedRocks = [];
   let target;
   let width = 0;
   let height = 0;
@@ -94,6 +102,43 @@ export function createView(canvas, world) {
     }
     const level = block.water?.level ?? WATER_RANGE + 1;
     return 0.88 - (WATER_RANGE + 1 - level) * 0.11;
+  }
+
+  function exposedRock({ block, ghost }) {
+    return !ghost && block.y >= 1 && faces.some(([dx, dy, dz]) => {
+      const neighbor = world.get(block.x + dx, block.y + dy, block.z + dz);
+      if (!neighbor) return true;
+      const { width = 1, depth = width } = BLOCKS[neighbor.kind];
+      return width < 1 || depth < 1 || (dy !== 1 && blockHeight(neighbor) < 1);
+    });
+  }
+
+  function writeRockColor(entry, lit) {
+    rockColor.lerpColors(lowerRockColor, upperRockColor, entry.rockShade);
+    if (lit) rockColor.multiplyScalar(shineBrightness);
+    entry.mesh.setColorAt(entry.index, rockColor);
+  }
+
+  function updateRockLight(now) {
+    const phase = Math.floor(Math.max(0, now - digHighlightStart) / shineInterval);
+    const lit = digHighlight && (reducedMotion.matches || phase % 2 === 0);
+    if (lit === rocksLit) return;
+    rocksLit = lit;
+    if (!exposedRocks.length) return;
+    for (const entry of exposedRocks) writeRockColor(entry, lit);
+    exposedRocks[0].mesh.instanceColor.needsUpdate = true;
+  }
+
+  function setDigHighlight(enabled) {
+    if (enabled === digHighlight) return;
+    digHighlight = enabled;
+    const now = performance.now();
+    if (enabled) {
+      digHighlightStart = now;
+      exposedRocks = batches.get('rock')?.entries.filter(exposedRock) ?? [];
+    }
+    updateRockLight(now);
+    if (!enabled) exposedRocks = [];
   }
 
   function setInstance({ block, mesh, index, turns, height: blockSize }, scale) {
@@ -156,12 +201,16 @@ export function createView(canvas, world) {
         const effects = entry.ghost ? removed : appearing;
         setInstance(entry, effects.get(cellKey(entry.block))?.scale ?? 1);
       }
-      if (materialKey === 'rock' && entries.length > 0) {
+      if (materialKey === 'rock') {
+        exposedRocks = [];
+        if (!entries.length) continue;
         let highestRock = 2;
         for (const { block } of entries) highestRock = Math.max(highestRock, block.y);
-        for (const { block, index } of entries) {
-          const fraction = Math.max(0, (block.y - 1) / (highestRock - 1));
-          mesh.setColorAt(index, rockColor.lerpColors(lowerRockColor, upperRockColor, fraction));
+        for (const entry of entries) {
+          entry.rockShade = Math.max(0, (entry.block.y - 1) / (highestRock - 1));
+          const exposed = digHighlight && exposedRock(entry);
+          if (exposed) exposedRocks.push(entry);
+          writeRockColor(entry, rocksLit && exposed);
         }
         mesh.instanceColor.needsUpdate = true;
       }
@@ -261,6 +310,7 @@ export function createView(canvas, world) {
   function render(now) {
     resize();
     animateBlocks(now);
+    if (digHighlight) updateRockLight(now);
     animals.animate(now);
     markers.advance(now);
     renderer.render(scene, camera);
@@ -284,7 +334,7 @@ export function createView(canvas, world) {
   resize();
   sync();
   return {
-    sync, pick, pickResident, pickHarvest, groundAt, setPose, project, pop, render, dispose, markers,
+    sync, pick, pickResident, pickHarvest, groundAt, setPose, project, pop, render, dispose, markers, setDigHighlight,
     setAnimals: animals.setAnimals,
     setPeople: residents => people.set(residents, target),
   };

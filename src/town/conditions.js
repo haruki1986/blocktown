@@ -61,6 +61,10 @@ export function evaluate(condition, { world, buildings, town, resident, working 
       return result(town.residents.length, n);
     case 'harvest':
       return result(town.harvested ?? 0, n);
+    case 'dug':
+      return result(town.dug ?? 0, n);
+    case 'found':
+      return result(town.found?.length ?? 0, n);
     case 'have':
       return result(Object.hasOwn(town.items ?? {}, item) ? town.items[item] : 0, n);
     case 'made':

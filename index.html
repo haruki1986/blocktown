@@ -167,6 +167,7 @@
       }
     }
     #inventory-open { white-space: nowrap; }
+    #economy-close { white-space: nowrap; flex-shrink: 0; }
     .tool-lock { display: none; position: absolute; top: 2px; right: 2px; font-size: .75rem; }
     [data-locked] .tool-lock { display: block; }
     .icon { font-size: 1.35rem; line-height: 1; }
@@ -286,7 +287,8 @@
     .economy-summary { display: grid; justify-items: start; gap: 4px; }
     #economy-balances { justify-content: flex-start; }
     #food-short { color: #80391e; background: #fff0d3; }
-    #food-short[hidden] { display: none; }
+    #food-short[hidden], #pick-power[hidden] { display: none; }
+    #pick-power { font-variant-numeric: tabular-nums; }
     #inventory-open { font-size: .85rem; }
     #building-cost { justify-self: center; justify-content: center; max-width: 100%; }
     #building-cost[hidden] { display: none; }
@@ -307,6 +309,9 @@
     }
     .economy-card .economy-card { background: #fffbee; }
     .economy-card button { justify-self: start; background: #ffe694; }
+    .find-choices { display: grid; gap: 8px; }
+    .find-entries { align-items: start; overflow-wrap: anywhere; }
+    .find-unknown { min-height: 56px; place-items: center; color: #475d62; background: #e2e9e8; }
     .economy-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; font-weight: bold; }
     .quest-face {
       width: 27px;
@@ -452,6 +457,7 @@
         <div class="economy-summary">
           <div id="economy-balances" class="town-stats" aria-label="もちもの"></div>
           <span id="food-short" class="town-stats" hidden>たべものが ないよ</span>
+          <span id="pick-power" class="town-stats" aria-label="つるはしの 力" hidden></span>
         </div>
         <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
       </div>
@@ -493,6 +499,12 @@
         <button type="button" data-tool="orchard" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍎</span><ruby>果樹園<rt>かじゅえん</rt></ruby></button>
         <button type="button" data-tool="apiary" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍯</span><ruby>養蜂場<rt>ようほうじょう</rt></ruby></button>
         <button type="button" data-tool="flower" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌼</span>花</button>
+        <button type="button" data-tool="dig" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">⛏️</span>ほる</button>
+        <button type="button" data-tool="mine" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛤️</span>こう山</button>
+        <button type="button" data-tool="brickworks" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span>れんが工場</button>
+        <button type="button" data-tool="glassworks" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪟</span>ガラス工場</button>
+        <button type="button" data-tool="bakery" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍞</span>パン工場</button>
+        <button type="button" data-tool="saltpan" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧂</span><span><ruby>塩田<rt>えんでん</rt></ruby></span></button>
         <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
         </div>
       </div>

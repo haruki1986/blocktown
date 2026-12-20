@@ -11,6 +11,10 @@ export const LEVELS = {
   6: { need: 4, unlock: ['farm', 'fishport'] },
   7: { need: 4, unlock: ['ranch'] },
   8: { need: 5, unlock: ['orchard', 'apiary', 'flower'], expand: 4, sea: true },
+  9: { need: 4, unlock: ['dig'] },
+  10: { need: 4, unlock: ['mine'] },
+  11: { need: 5, unlock: ['brickworks', 'glassworks', 'bakery'] },
+  12: { need: 5, unlock: ['saltpan'], expand: 4, hill: true },
 };
 
 export function unlockedTools(level) {
@@ -86,7 +90,8 @@ export function claim(town, quests, questId, ctx, rand = Math.random) {
   if (!entry || !quest) return [];
   const { type, item, n, deliver } = quest.condition;
   const cached = ctx.questState;
-  const changesOutsideWorld = type === 'have' || type === 'made' || type === 'working' || type === 'harvest';
+  const changesOutsideWorld = type === 'have' || type === 'made' || type === 'working'
+    || type === 'harvest' || type === 'dug' || type === 'found';
   const done = !changesOutsideWorld && cached && cached.version === ctx.world.version
     && cached.questId === questId && cached.residentId === entry.residentId
     ? cached.done : evaluateQuest(entry, quest, town, ctx).done;
@@ -104,8 +109,8 @@ export function claim(town, quests, questId, ctx, rand = Math.random) {
   if (completed >= settings.need && requiredDone) {
     town.level++;
     town.open = [];
-    const { unlock = [], expand = 0, sea = false } = LEVELS[town.level] ?? {};
-    events.push({ type: 'levelUp', level: town.level, unlock: [...unlock], expand, sea });
+    const { unlock = [], expand = 0, sea = false, hill } = LEVELS[town.level] ?? {};
+    events.push({ type: 'levelUp', level: town.level, unlock: [...unlock], expand, sea, ...(hill ? { hill } : {}) });
   }
   refill(town, quests, rand);
   return events;
@@ -123,7 +128,8 @@ export function remainingQuests(town, quests) {
 }
 
 export function itemLevel(item, buildings, recipes) {
-  const levels = new Map();
+  const digLevel = Object.keys(LEVELS).find(level => LEVELS[level].unlock?.includes('dig'));
+  const levels = new Map([['ironore', Number(digLevel ?? Infinity)]]);
   const levelOf = id => levels.get(id) ?? Infinity;
   const materialsLevel = materials => Math.max(1, ...Object.keys(materials ?? {})
     .filter(id => id !== 'money').map(levelOf));
@@ -154,8 +160,8 @@ export function itemLevel(item, buildings, recipes) {
   return levelOf(item);
 }
 
-export function expandTown(world, river, n, { sea = false } = {}) {
-  const { z0, z1 } = world.bounds;
+export function expandTown(world, river, n, { sea = false, hill = false, seaExists = false } = {}) {
+  const { x0, x1, z0, z1 } = world.bounds;
   world.expand(n);
   if (n === 0) return;
 
@@ -163,7 +169,27 @@ export function expandTown(world, river, n, { sea = false } = {}) {
     x, y: 0, z, kind: 'water', water: { level: WATER_RANGE + 1, source: true },
   });
   const bounds = world.bounds;
-  if (sea) {
+  let seaStart = z1 + 1;
+  for (let z = z1; z >= z0; z--) {
+    let x = x0;
+    while (x <= x1 && world.get(x, 0, z)?.kind === 'water') x++;
+    if (x <= x1) break;
+    seaStart = z;
+  }
+  // レベル8で作った海（南の2行）は、上に何か置かれていても海として続ける
+  if (seaExists) seaStart = Math.min(seaStart, z1 - 1);
+  if (seaStart <= z1) {
+    if (seaExists) {
+      for (let x = bounds.x0; x <= bounds.x1; x++) {
+        if (x < x0 || x > x1) world.set({ x, y: 0, z: seaStart - 1, kind: 'sand' });
+      }
+    }
+    for (let z = seaStart; z <= bounds.z1; z++) {
+      for (let x = bounds.x0; x <= bounds.x1; x++) {
+        if (z > z1 || x < x0 || x > x1) waterAt(x, z);
+      }
+    }
+  } else if (sea) {
     const shore = bounds.z1 - 2;
     for (let z = Math.max(z1 + 1, shore); z <= bounds.z1; z++) {
       for (let x = bounds.x0; x <= bounds.x1; x++) {
@@ -175,8 +201,20 @@ export function expandTown(world, river, n, { sea = false } = {}) {
   if (river) {
     for (let z = bounds.z0; z <= bounds.z1; z++) {
       if (z >= z0 && z <= z1) continue;
-      if (sea && z > bounds.z1 - 2 && z > z1) continue;
+      if (z > z1 && (seaStart <= z1 || (sea && z > bounds.z1 - 2))) continue;
       for (let x = river.x0; x <= river.x1; x++) waterAt(x, z);
+    }
+  }
+  if (hill) {
+    const centerX = bounds.x0 + Math.floor(n / 2);
+    const centerZ = Math.floor((z0 + z1) / 2);
+    for (let x = Math.max(bounds.x0, centerX - 2); x < x0 && x <= centerX + 2; x++) {
+      for (let z = centerZ - 2; z <= centerZ + 2; z++) {
+        if (world.get(x, 0, z)?.kind !== 'ground' || world.topY(x, z) !== 0) continue;
+        for (let y = 1; y <= 3 - Math.ceil(Math.hypot(x - centerX, z - centerZ)); y++) {
+          world.set({ x, y, z, kind: 'rock' });
+        }
+      }
     }
   }
 }

@@ -7,6 +7,8 @@ export const toolNames = {
   sawmill: 'せいざいじょ', quarry: '石切り場', claypit: 'ねん土ほり場',
   kiln: 'かまど', sandpit: 'すなほり場', workbench: '作業台', school: '学校',
   farm: '畑', fishport: 'ぎょこう', ranch: 'ぼくじょう', orchard: 'かじゅえん', apiary: 'ようほうじょう', flower: '花',
+  dig: 'ほる どうぐ', mine: 'こう山', brickworks: 'れんが工場', glassworks: 'ガラス工場',
+  bakery: 'パン工場', saltpan: 'えんでん',
 };
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
@@ -27,7 +29,9 @@ function portrait(resident) {
 
 function progress({ quest, current, target, done }, itemName) {
   const { type, item, target: kind } = quest.condition;
-  const label = item ? itemName(item) : { connected: '道', bridge: 'はし', population: '人口', harvest: '★' }[type]
+  const label = item ? itemName(item) : {
+    connected: '道', bridge: 'はし', population: '人口', harvest: '★', dug: 'ほった 数', found: '見つけた 数',
+  }[type]
     ?? toolNames[kind];
   const detail = element('span', `${label} ${Math.min(current, target)}/${target}`, 'quest-progress');
   if (done) detail.append(element('strong', 'できた！', 'quest-done'));

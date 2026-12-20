@@ -2,11 +2,13 @@ const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const towerFloors = 5;
 export const NEW_BUILDING_KINDS = Object.freeze(/** @type {const} */ (
   ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'school',
-    'farm', 'fishport', 'ranch', 'orchard', 'apiary', 'flower']
+    'farm', 'fishport', 'ranch', 'orchard', 'apiary', 'flower',
+    'mine', 'brickworks', 'glassworks', 'bakery', 'saltpan']
 ));
 
 const farmCrops = ['farmSprout', 'farmLeaf', 'farmRipe'];
 const flowerColors = ['flowerPink', 'flowerGold', 'flowerBlue'];
+const factoryRoofs = { brickworks: 'brickworksRoof', glassworks: 'glassworksRoof', bakery: 'bakeryRoof' };
 
 function flowerKind(id) {
   let color = 0;
@@ -169,6 +171,33 @@ export function structureBlocks(kind, x, y, z, turns, { id = '', stage = 0 } = {
       break;
     case 'flower':
       add(0, 0, 0, flowerKind(id));
+      break;
+    case 'mine':
+      add(0, 0, 0, 'mineTrack');
+      add(1, 0, 0, 'mineCart');
+      add(0, 0, -1, 'minePortal');
+      add(1, 0, -1, 'millWall');
+      add(0, 1, -1, 'mineCap');
+      add(1, 1, -1, 'mineCap');
+      break;
+    case 'brickworks':
+    case 'glassworks':
+    case 'bakery':
+      for (const dz of [0, -1]) {
+        for (const dx of [-1, 0, 1]) {
+          add(dx, 0, dz, dz === 0 && dx === 0 ? 'factoryDoor' : 'factoryWall');
+          add(dx, 1, dz, dz === 0 ? 'factoryWindow' : 'factoryWall');
+          add(dx, 2, dz, factoryRoofs[kind]);
+        }
+      }
+      add(1, 3, -1, 'factoryChimney');
+      break;
+    case 'saltpan':
+      for (const dz of [-1, 0, 1]) {
+        for (const dx of [-1, 0, 1]) {
+          add(dx, 0, dz, dx === 0 && dz === 0 ? 'saltBasin' : 'saltRim');
+        }
+      }
       break;
     default:
       throw new TypeError(`Unknown structure kind: ${kind}`);

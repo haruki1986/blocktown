@@ -10,8 +10,8 @@ const money = { icon: '💰', name: 'お金' };
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export async function loadEconomy(fetchJson, paidTools) {
-  const [items, buildings, recipes] = await Promise.all(
-    ['items', 'buildings', 'recipes'].map(name => fetchJson(`src/economy/${name}.json`)),
+  const [items, buildings, recipes, finds] = await Promise.all(
+    ['items', 'buildings', 'recipes', 'finds'].map(name => fetchJson(`src/economy/${name}.json`)),
   );
   if (!Array.isArray(items) || !items.length || !items.every(item =>
     item && [item.id, item.name, item.icon, item.source].every(value => typeof value === 'string'))
@@ -37,10 +37,21 @@ export async function loadEconomy(fetchJson, paidTools) {
       && counts(recipe.in) && counts(recipe.out) && Number.isSafeInteger(recipe.seconds) && recipe.seconds > 0)) {
     throw new TypeError('Invalid economy data');
   }
+  const recipesById = new Map(recipes.map(recipe => [recipe.id, recipe]));
+  if (!Object.values(buildings).every(building => building.auto === undefined || recipesById.has(building.auto))
+    || !Array.isArray(finds) || finds.length !== 12 || !finds.every(find =>
+      find && (find.kind === 'fossil' || find.kind === 'gem')
+      && [find.id, find.name, find.icon, find.text].every(value => typeof value === 'string' && value.length > 0)
+      && Array.isArray(find.choices) && find.choices.length >= 2 && find.choices.length <= 3
+      && find.choices.every(choice => typeof choice === 'string' && choice.length > 0)
+      && Number.isInteger(find.answer) && find.choices[find.answer] === find.name)
+    || new Set(finds.map(find => find.id)).size !== finds.length) {
+    throw new TypeError('Invalid factory or discovery data');
+  }
   return {
     items: byId,
     names: Object.fromEntries(items.map(item => [item.id, plainRuby(item.name)])),
-    buildings, recipes,
+    buildings, recipes, recipesById, finds,
   };
 }
 
@@ -122,9 +133,35 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
       return [id, { row, count }];
     }));
     const balance = element('div');
-    page('もちもの', balance, items, button('レシピ ずかん', showCatalog));
+    page('もちもの', balance, button('はっけん ずかん', showFinds), items, button('レシピ ずかん', showCatalog));
     inventoryView = { rows, balance, money: undefined };
     updateInventory();
+  }
+
+  function findCard(find) {
+    const card = element('section', '', 'economy-card');
+    card.append(element('strong', `${find.icon} ${find.name}`), element('p', find.text));
+    return card;
+  }
+
+  function showFinds() {
+    const entries = element('div', '', 'economy-items find-entries');
+    for (const find of getData().finds) {
+      entries.append(town.found.includes(find.id) ? findCard(find) : element('div', '？', 'economy-card find-unknown'));
+    }
+    page('はっけん ずかん', button('もちものへ もどる', showInventory), entries);
+  }
+
+  function showFindQuiz(find) {
+    const choices = element('div', '', 'find-choices');
+    const first = Math.floor(Math.random() * find.choices.length);
+    for (let offset = 0; offset < find.choices.length; offset++) {
+      const index = (first + offset) % find.choices.length;
+      choices.append(button(find.choices[index], () => {
+        page(index === find.answer ? 'せいかい！' : `おしい！ こたえは ${find.name}だよ`, findCard(find));
+      }));
+    }
+    page(find.kind === 'fossil' ? 'なにの 化石かな？' : 'なにの 石かな？', choices);
   }
 
   function updateInventory() {
@@ -269,5 +306,5 @@ export function bindEconomy(screen, { town, getData, isWorking, onCraft, signal 
     inventoryView = undefined;
   }, { signal });
 
-  return { update, showCraft };
+  return { update, showCraft, showFindQuiz };
 }

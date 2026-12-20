@@ -58,6 +58,19 @@ export const BLOCKS = {
   flowerPink: { label: '花', solid: true, placeable: false, width: 0.58, height: 0.24 },
   flowerGold: { label: '花', solid: true, placeable: false, width: 0.58, height: 0.24 },
   flowerBlue: { label: '花', solid: true, placeable: false, width: 0.58, height: 0.24 },
+  mineTrack: { label: 'こう山の線路', solid: true, placeable: false, height: 0.16 },
+  mineCart: { label: 'トロッコ', solid: true, placeable: false, width: 0.78, depth: 0.84, height: 0.52 },
+  minePortal: { label: 'こう山の入り口', solid: true, placeable: false },
+  mineCap: { label: 'こう山の屋根', solid: true, placeable: false, height: 0.36 },
+  factoryWall: { label: '工場のかべ', solid: true, placeable: false },
+  factoryDoor: { label: '工場の入り口', solid: true, placeable: false },
+  factoryWindow: { label: '工場のまど', solid: true, placeable: false },
+  brickworksRoof: { label: 'れんが工場の屋根', solid: true, placeable: false },
+  glassworksRoof: { label: 'ガラス工場の屋根', solid: true, placeable: false },
+  bakeryRoof: { label: 'パン工場の屋根', solid: true, placeable: false },
+  factoryChimney: { label: '工場のえんとつ', solid: true, placeable: false, width: 0.48, height: 0.88 },
+  saltRim: { label: 'えんでんの ふち', solid: true, placeable: false, height: 0.3 },
+  saltBasin: { label: 'えんでんの 池', solid: true, placeable: false, height: 0.13 },
 };
 
 export const MAX_HEIGHT = 18;

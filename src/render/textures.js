@@ -33,6 +33,12 @@ const palettes = {
   flowerPink: ['#cf6293', '#ae4678', '#ee87b0', '#ffc7d7'],
   flowerGold: ['#dda643', '#b58230', '#f5c757', '#ffe1a0'],
   flowerBlue: ['#7279c1', '#525aa2', '#959bdf', '#c6c9f4'],
+  oreCart: ['#7b6357', '#50433e', '#aa8271', '#d6aa86'],
+  factory: ['#d4c2ae', '#bba58f', '#e5d5c0', '#f3e8d6'],
+  brickworks: ['#bc5b44', '#954736', '#d77958', '#f39e72'],
+  glassworks: ['#69adbf', '#478a9e', '#8acce0', '#baebee'],
+  bakery: ['#cb934e', '#aa713b', '#e0b56c', '#f5d897'],
+  salt: ['#f1efe0', '#d2d9cc', '#fbf9ec', '#ffffff'],
 };
 
 // Unrotated lane markings. The top of the texture faces north (-z).
@@ -192,6 +198,34 @@ function texture(kind, detail = '', entries = 0) {
     fill(colors[2], 3, 5, 10, 6);
     fill('#fff1a4', 6, 6, 4, 4);
   }
+  if (detail === 'minePortal') {
+    fill('#9d693e', 2, 3, 12, 13);
+    fill('#664f41', 4, 5, 8, 11);
+    fill('#e9ac54', 2, 3, 12, 2);
+    fill('#ffe5a0', 12, 7, 2, 3);
+  }
+  if (detail === 'mineTrack') {
+    for (const y of [2, 7, 12]) fill('#815d43', 2, y, 12, 2);
+    for (const x of [4, 10]) fill('#d4d9d9', x, 0, 2, 16);
+  }
+  if (detail === 'oreCart') {
+    fill(colors[1], 2, 0, 12, 9);
+    fill(colors[3], 4, 3, 4, 3);
+    fill(colors[3], 9, 4, 3, 2);
+    for (const x of [2, 11]) fill(colors[1], x, 12, 3, 4);
+  }
+  if (detail === 'factoryRoof') {
+    for (const y of [1, 8, 15]) fill(colors[1], 0, y, 16, 1);
+  }
+  if (detail === 'chimneyTop') {
+    fill(colors[3], 1, 1, 14, 14);
+    fill(colors[1], 3, 3, 10, 10);
+  }
+  if (detail === 'saltBasin') {
+    fill('#8bc8cb', 0, 0, 16, 16);
+    fill('#a9dfe0', 2, 2, 12, 12);
+    for (const [x, y] of [[3, 4], [10, 5], [6, 10], [12, 12]]) fill(colors[3], x, y, 3, 1);
+  }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -227,6 +261,9 @@ export function makeMaterials() {
   const fence = texture('fence', 'boards');
   const furrow = texture('furrow');
   const crop = detail => [furrow, furrow, texture('furrow', detail), furrow, furrow, furrow];
+  const factory = texture('factory');
+  const chimney = texture('brickworks', 'brick');
+  const saltRim = texture('salt');
   return {
     ground: [edge, edge, grass, soil, edge, edge],
     grass: [edge, edge, grass, soil, edge, edge],
@@ -284,6 +321,19 @@ export function makeMaterials() {
     flowerPink: texture('flowerPink', 'blossom'),
     flowerGold: texture('flowerGold', 'blossom'),
     flowerBlue: texture('flowerBlue', 'blossom'),
+    mineTrack: [mill, mill, texture('quarry', 'mineTrack'), mill, mill, mill],
+    mineCart: texture('oreCart', 'oreCart'),
+    minePortal: [mill, mill, mill, mill, texture('mill', 'minePortal'), mill],
+    mineCap: texture('quarry', 'boards'),
+    factoryWall: factory,
+    factoryDoor: [factory, factory, factory, factory, texture('factory', 'door'), factory],
+    factoryWindow: [factory, factory, factory, factory, texture('factory', 'window'), factory],
+    brickworksRoof: texture('brickworks', 'factoryRoof'),
+    glassworksRoof: texture('glassworks', 'factoryRoof'),
+    bakeryRoof: texture('bakery', 'factoryRoof'),
+    factoryChimney: [chimney, chimney, texture('brickworks', 'chimneyTop'), chimney, chimney, chimney],
+    saltRim,
+    saltBasin: [saltRim, saltRim, texture('salt', 'saltBasin'), saltRim, saltRim, saltRim],
   };
 }
 

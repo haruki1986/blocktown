@@ -581,5 +581,333 @@
       "type": "harvest",
       "n": 10
     }
+  },
+  {
+    "id": "q9-01",
+    "level": 9,
+    "text": "岩山を ほると、化石が 見つかるかも！ ほる 道具で 岩を おして みてね。",
+    "goal": "化石を 1つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q9-02",
+    "level": 9,
+    "text": "岩山を ほって、石を 集めて ほしいな。",
+    "goal": "岩を 10こ ほる",
+    "condition": {
+      "type": "dug",
+      "n": 10
+    }
+  },
+  {
+    "id": "q9-03",
+    "level": 9,
+    "text": "鉄の 石を 見たいな。ほると 出て くるよ。",
+    "goal": "鉄の 石を 3こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "ironore",
+      "n": 3
+    }
+  },
+  {
+    "id": "q9-04",
+    "level": 9,
+    "text": "はっけん ずかんを うめよう！",
+    "goal": "化石や 石を 3つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 3
+    }
+  },
+  {
+    "id": "q9-05",
+    "level": 9,
+    "text": "石の かべを 作りたいの。石を とどけて！",
+    "goal": "石を 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "stone",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q9-06",
+    "level": 9,
+    "text": "もっと ほって、大むかしの なぞを しらべよう。",
+    "goal": "岩を 20こ ほる",
+    "condition": {
+      "type": "dug",
+      "n": 20
+    }
+  },
+  {
+    "id": "q9-07",
+    "level": 9,
+    "text": "見つけた 化石を みんなに 見せる 公園が ほしいな。",
+    "goal": "公園を 3つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 3
+    }
+  },
+  {
+    "id": "q10-01",
+    "level": 10,
+    "text": "鉄の 石を かまどで やくと、鉄が とり出せるよ。",
+    "goal": "かまどで 鉄を 1こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "iron",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q10-02",
+    "level": 10,
+    "text": "岩山の そばに こう山を 作って、鉄の 石を とどけて ほしいな。",
+    "goal": "こう山を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "mine",
+      "n": 1
+    }
+  },
+  {
+    "id": "q10-03",
+    "level": 10,
+    "text": "鉄と 木で、じょうぶな 道具が 作れるよ。",
+    "goal": "道具を 2こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "tool",
+      "n": 2
+    }
+  },
+  {
+    "id": "q10-04",
+    "level": 10,
+    "text": "はさみを 作りたいの。鉄を とどけて くれる？",
+    "goal": "鉄を 3こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 3,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q10-05",
+    "level": 10,
+    "text": "鉄を たくさん ためて おこう。工場に いるよ。",
+    "goal": "鉄を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 10
+    }
+  },
+  {
+    "id": "q10-06",
+    "level": 10,
+    "text": "ずかんの なかまを ふやそう！",
+    "goal": "化石や 石を 5つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 5
+    }
+  },
+  {
+    "id": "q10-07",
+    "level": 10,
+    "text": "まちの 人を もっと ふやそう！",
+    "goal": "人口を 50人に する",
+    "condition": {
+      "type": "population",
+      "n": 50
+    }
+  },
+  {
+    "id": "q11-01",
+    "level": 11,
+    "text": "れんが工場を 道で つなぐと、自動で れんがを 作って くれるよ。",
+    "goal": "れんが工場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "brickworks",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q11-02",
+    "level": 11,
+    "text": "ガラス工場が あると、まどが たくさん 作れるね。",
+    "goal": "ガラス工場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "glassworks",
+      "n": 1
+    }
+  },
+  {
+    "id": "q11-03",
+    "level": 11,
+    "text": "パン工場で、まちの みんなの パンを やこう！",
+    "goal": "パン工場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "bakery",
+      "n": 1
+    }
+  },
+  {
+    "id": "q11-04",
+    "level": 11,
+    "text": "大きな れんがの 家を たてたいの。れんがを とどけて！",
+    "goal": "れんがを 20こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "brick",
+      "n": 20,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q11-05",
+    "level": 11,
+    "text": "工場で れんがを たくさん 作ろう。",
+    "goal": "れんがを あわせて 50こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "brick",
+      "n": 50
+    }
+  },
+  {
+    "id": "q11-06",
+    "level": 11,
+    "text": "パンを たくさん 作って、お店に ならべよう。",
+    "goal": "パンを あわせて 20こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "bread",
+      "n": 20
+    }
+  },
+  {
+    "id": "q11-07",
+    "level": 11,
+    "text": "道具を そろえて おこう。",
+    "goal": "道具を 5こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "tool",
+      "n": 5
+    }
+  },
+  {
+    "id": "q11-08",
+    "level": 11,
+    "text": "ずかんを 半分 うめよう！",
+    "goal": "化石や 石を 7つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 7
+    }
+  },
+  {
+    "id": "q12-01",
+    "level": 12,
+    "text": "海の 水を お日さまで かわかすと、{塩|しお}が とれるよ。",
+    "goal": "{塩|しお}を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "salt",
+      "n": 10
+    },
+    "required": true
+  },
+  {
+    "id": "q12-02",
+    "level": 12,
+    "text": "水の そばに {塩田|えんでん}を 作って ほしいな。",
+    "goal": "{塩田|えんでん}を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "saltpan",
+      "n": 1
+    }
+  },
+  {
+    "id": "q12-03",
+    "level": 12,
+    "text": "広がった 土地の 岩山も ほって みよう。",
+    "goal": "岩を あわせて 30こ ほる",
+    "condition": {
+      "type": "dug",
+      "n": 30
+    }
+  },
+  {
+    "id": "q12-04",
+    "level": 12,
+    "text": "おにぎりを 作りたいの。{塩|しお}を とどけて！",
+    "goal": "{塩|しお}を 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "salt",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q12-05",
+    "level": 12,
+    "text": "ずかんを ぜんぶ うめられるかな？",
+    "goal": "化石や 石を 10こ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 10
+    }
+  },
+  {
+    "id": "q12-06",
+    "level": 12,
+    "text": "とても 大きな まちに なったね！",
+    "goal": "人口を 60人に する",
+    "condition": {
+      "type": "population",
+      "n": 60
+    }
+  },
+  {
+    "id": "q12-07",
+    "level": 12,
+    "text": "ビルが ならぶ まちに したいな。",
+    "goal": "ビルを 5つに する",
+    "condition": {
+      "type": "count",
+      "target": "tower",
+      "n": 5
+    }
+  },
+  {
+    "id": "q12-08",
+    "level": 12,
+    "text": "学校を もう 1つ たてて ほしいな。",
+    "goal": "学校を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "school",
+      "n": 2
+    }
   }
 ]

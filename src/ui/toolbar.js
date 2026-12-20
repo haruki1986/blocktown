@@ -1,6 +1,8 @@
 import { sfx } from '../audio/sfx.js';
 import { cancelCrafts, startCraft, tickCraft } from '../economy/craft.js';
+import { dig, PICK_MAX, restPick } from '../economy/dig.js';
 import { forgetBuilding, growFarms, growthStage, harvest, isRipe } from '../economy/farm.js';
+import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
 import { placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
@@ -25,6 +27,7 @@ import { openQuiz } from './quiz.js';
 
 const tapDistance = 8;
 const tapTime = 300;
+const repeatDigTime = 300;
 const transitionTime = 300;
 const halfwayPitch = (PITCH_TOP + PITCH_SLANT) / 2;
 const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -33,7 +36,7 @@ const walkInterval = 100;
 const standOffsets = [[-0.24, -0.14], [0.24, -0.14], [0, 0.24], [0.32, 0.24]];
 const sameCell = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z;
 const paidTools = new Set(['shop', 'park', 'tower', ...NEW_BUILDING_KINDS]);
-const townConditions = new Set(['have', 'made', 'working', 'harvest', 'population']);
+const townConditions = new Set(['have', 'made', 'working', 'harvest', 'population', 'dug', 'found']);
 const cropLooks = ['farmSprout', 'farmLeaf', 'farmRipe'];
 const rangeGround = new Set(['ground', 'grass', 'soil', 'rock', 'sand']);
 const economyUnavailable = 'ざいりょうの データを よみこめませんでした';
@@ -50,7 +53,7 @@ function validQuest({ id, level, text, goal, condition } = {}) {
   const { type, target, n, radius } = condition;
   if (type === 'bridge') return true;
   const count = Number.isInteger(n) && n > 0;
-  if (type === 'population' || type === 'harvest') return count;
+  if (type === 'population' || type === 'harvest' || type === 'dug' || type === 'found') return count;
   if (type === 'have' || type === 'made') return count && typeof condition.item === 'string' && condition.item.length > 0;
   if (!unlockedTools(level).has(target) || target === 'erase') return false;
   return type === 'connected' || ((type === 'count' || type === 'working') && count)
@@ -151,7 +154,7 @@ function bindCamera(canvas, container, view, getBounds, onTap, signal) {
     candidate = undefined;
     if (event.type === 'pointerup' && performance.now() - start < tapTime
       && Math.hypot(event.clientX - x, event.clientY - y) < tapDistance) {
-      onTap(event.clientX, event.clientY);
+      onTap(event.clientX, event.clientY, event.timeStamp);
     }
   }
 
@@ -249,6 +252,7 @@ export function startTown(container, { profile, town, store }) {
   screen.querySelector('#player-name').textContent = profile.name;
   const canvas = screen.querySelector('canvas');
   const turnButton = screen.querySelector('#turn');
+  const pickPower = screen.querySelector('#pick-power');
   const fps = screen.querySelector('#fps');
   const showFps = new URLSearchParams(window.location.search).has('fps');
   fps.hidden = !showFps;
@@ -293,6 +297,7 @@ export function startTown(container, { profile, town, store }) {
   const camera = bindCamera(canvas, screen, view, () => world.bounds, tap, signal);
   let lastTurns = savedTurns;
   let tool = 'grass';
+  let lastDigTap;
   let unlocked = unlockedTools(townState.level);
   let selectedBuilding;
   let turnAnchor;
@@ -335,13 +340,23 @@ export function startTown(container, { profile, town, store }) {
     return economy?.buildings[kind]?.cost ?? {};
   }
 
+  function updatePickPower() {
+    pickPower.hidden = tool !== 'dig';
+    if (!pickPower.hidden) pickPower.textContent = `⛏ ${townState.pick}/${PICK_MAX}`;
+  }
+
+  function deliveryLabel(items) {
+    return Object.entries(items).filter(([, n]) => n > 0)
+      .map(([id, n]) => `${itemName(id)} +${n}`).join('、');
+  }
+
   function syncWorking() {
     if (!economy || workingVersion === world.version) return false;
     workingVersion = world.version;
     working = workingSet(world, buildings, economy.buildings);
     facilities = new Map(buildings.list().filter(({ kind }) => {
       const facility = economy.buildings[kind];
-      return facility?.produce || facility?.station;
+      return facility?.produce || facility?.station || facility?.auto;
     }).map(building => [building.id, { anchor: buildingAnchor(building), building }]));
     return true;
   }
@@ -427,7 +442,8 @@ export function startTown(container, { profile, town, store }) {
       unlocked = unlockedTools(townState.level);
       updateTools();
       if (levelUp.expand) {
-        expandTown(world, townState.river, levelUp.expand, { sea: levelUp.sea });
+        const options = levelUp.hill ? { hill: true, seaExists: true } : { sea: levelUp.sea };
+        expandTown(world, townState.river, levelUp.expand, options);
         water.wake();
         view.sync();
         syncWalkers(performance.now());
@@ -532,11 +548,15 @@ export function startTown(container, { profile, town, store }) {
     for (const [id, { anchor, building }] of facilities) {
       const [x, y, z] = anchor;
       const raised = [x, y + 0.55, z];
-      const { produce } = economy.buildings[building.kind];
+      const { produce, auto } = economy.buildings[building.kind];
+      const recipe = economy.recipesById.get(auto);
+      const full = recipe && Object.entries(recipe.out).some(([item, n]) => (townState.items[item] ?? 0) + n > ITEM_LIMIT)
+        || produce && Object.keys(produce).some(item => townState.items[item] === ITEM_LIMIT);
       if (isRipe(townState, building, economy.buildings)) signs.set(id, { anchor: raised, text: '★', kind: 'ripe' });
       else if (!working.has(id)) signs.set(id, { anchor: raised, text: roadNeeded });
-      else if (produce && Object.keys(produce).some(item => townState.items[item] === ITEM_LIMIT)) {
-        signs.set(id, { anchor: raised, text: 'いっぱい' });
+      else if (full) signs.set(id, { anchor: raised, text: 'いっぱい' });
+      else if (recipe && !canAfford(townState, recipe.in)) {
+        signs.set(id, { anchor: raised, text: 'ざいりょうが たりないよ' });
       }
     }
     const home = letterEntry && walkers.get(letterEntry.residentId)?.home;
@@ -661,8 +681,7 @@ export function startTown(container, { profile, town, store }) {
   function collectHarvest(building) {
     const bonus = harvest(townState, building, economy.buildings);
     if (!bonus) return false;
-    const label = Object.entries(bonus).filter(([, n]) => n > 0)
-      .map(([item, n]) => `${itemName(item)} +${n}`).join('、');
+    const label = deliveryLabel(bonus);
     const now = performance.now();
     view.markers.showDelivery(label || 'いっぱい', buildingAnchor(building), now);
     syncCropLooks();
@@ -684,7 +703,40 @@ export function startTown(container, { profile, town, store }) {
     if (returned.length) notices.show(`${returned.join('、')}が もどったよ`);
   }
 
-  function tap(x, y) {
+  function digAt(screenX, screenY, time) {
+    // A second tap at the same spot can hit the rock behind the one just removed.
+    if (lastDigTap && time - lastDigTap.time < repeatDigTime
+      && Math.hypot(screenX - lastDigTap.x, screenY - lastDigTap.y) < tapDistance) return;
+    const hit = view.pick(screenX, screenY);
+    const action = decideAction({ tool, hit, world, buildings, unlocked });
+    if (action.type !== 'dig') return;
+    if (!economy) {
+      placementBlocked(economyLoading ? 'ざいりょうの データを よんでいるよ' : economyUnavailable);
+      return;
+    }
+    const { x, y, z } = action;
+    const block = world.get(x, y, z);
+    const result = dig(townState, world, x, y, z, economy.finds);
+    if (!result.ok) {
+      if (result.reason === 'tired') placementBlocked('つるはしを やすませてね。すこし まつと もどるよ');
+      return;
+    }
+    lastDigTap = { x: screenX, y: screenY, time };
+    updatePickPower();
+    changed([block], 'out', 'erase');
+    view.markers.showDelivery(deliveryLabel(result.items) || 'いっぱい', [x, y, z], performance.now());
+    if (result.found) {
+      const find = economy.finds.find(({ id }) => id === result.found);
+      notices.show('新しい ものを 見つけたよ！');
+      economyUI.showFindQuiz(find);
+    }
+  }
+
+  function tap(x, y, time) {
+    if (tool === 'dig') {
+      digAt(x, y, time);
+      return;
+    }
     const star = tool !== 'erase' && facilities.get(view.pickHarvest(x, y))?.building;
     if (star && collectHarvest(star)) return;
     const residentId = view.pickResident(x, y);
@@ -784,6 +836,8 @@ export function startTown(container, { profile, town, store }) {
       }
       if (tool !== button.dataset.tool) selectBuilding();
       tool = button.dataset.tool;
+      view.setDigHighlight(tool === 'dig');
+      updatePickPower();
       for (const other of toolButtons) other.setAttribute('aria-pressed', other === button);
       economyUI.update(buildingCost(tool), questEntries);
     }, { signal });
@@ -830,7 +884,9 @@ export function startTown(container, { profile, town, store }) {
     if (document.hidden) return;
     const savePeriod = Math.floor(townState.clock / 10);
     const events = tick(townState, world, buildings, economy.buildings, 1, working);
+    if (restPick(townState, 1)) updatePickPower();
     const crafted = tickCraft(townState, economy.recipes, 1, working);
+    const factoryEvents = runFactories(townState, buildings, economy.buildings, economy.recipes, 1, working);
     const ripe = growFarms(townState, buildings, economy.buildings, 1, working);
     const meals = tickFood(townState, buildings, economy.items, 1);
     const now = performance.now();
@@ -838,6 +894,12 @@ export function startTown(container, { profile, town, store }) {
       if (type !== 'produced') continue;
       const { anchor } = facilities.get(buildingId);
       view.markers.showDelivery(`${economy.items.get(item).icon}+${n}`, anchor, now);
+    }
+    const factoryMade = factoryEvents.filter(event => event.type === 'made');
+    for (const { buildingId, recipeId } of factoryMade) {
+      const { anchor } = facilities.get(buildingId);
+      const { out } = economy.recipesById.get(recipeId);
+      view.markers.showDelivery(deliveryLabel(out), anchor, now);
     }
     const arrivals = new Set(meals.filter(event => event.type === 'movedIn').flatMap(event => event.residentIds));
     if (arrivals.size) {
@@ -847,7 +909,7 @@ export function startTown(container, { profile, town, store }) {
       notices.show(`${names.join('、')}が ひっこして きたよ`);
     }
     syncCropLooks();
-    const changed = crafted.length > 0 || meals.length > 0 || ripe.length > 0
+    const changed = crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
       || events.some(event => event.type !== 'full');
     if (changed) refreshQuests(true);
     else economyUI.update(buildingCost(tool), questEntries);

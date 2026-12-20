@@ -1,5 +1,6 @@
 import { BLOCKS, STACK_LIMIT, isKind } from '../world/blocks.js';
 import { NEW_BUILDING_KINDS } from '../world/structures.js';
+import { canDig } from '../economy/dig.js';
 
 const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park', ...NEW_BUILDING_KINDS]);
 
@@ -14,6 +15,12 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
   const { x, y, z, normal: [nx, ny, nz] } = hit;
   const target = world.get(x, y, z);
   if (!target) return { type: 'none' };
+
+  if (tool === 'dig') {
+    if (!canDig(world, x, y, z)) return { type: 'none' };
+    if (unlocked && !unlocked.has(tool)) return { type: 'locked', tool };
+    return { type: 'dig', x, y, z };
+  }
 
   if (tool === 'erase') {
     if (target.kind === 'rock') return { type: 'none' };

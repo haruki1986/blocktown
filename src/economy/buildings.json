@@ -31,5 +31,16 @@
     "name": "{養蜂場|ようほうじょう}", "level": 8, "cost": { "money": 40, "wood": 6 }, "produce": { "honey": 1 },
     "flowers": { "radius": 4, "per": 3, "max": 3, "extra": { "honey": 1 } }
   },
-  "flower": { "name": "花", "level": 8, "cost": {} }
+  "flower": { "name": "花", "level": 8, "cost": {} },
+  "mine": {
+    "name": "こう山", "level": 10, "cost": { "money": 60, "wood": 10, "stone": 10 },
+    "near": { "kind": "rock", "radius": 1 }, "produce": { "ironore": 1 }
+  },
+  "brickworks": { "name": "れんが工場", "level": 11, "cost": { "money": 100, "brick": 10, "iron": 5, "tool": 2 }, "auto": "brick" },
+  "glassworks": { "name": "ガラス工場", "level": 11, "cost": { "money": 100, "brick": 10, "iron": 5, "tool": 2 }, "auto": "glass" },
+  "bakery": { "name": "パン工場", "level": 11, "cost": { "money": 100, "brick": 10, "iron": 5, "tool": 2 }, "auto": "bread" },
+  "saltpan": {
+    "name": "{塩田|えんでん}", "level": 12, "cost": { "money": 60, "stone": 10, "tool": 2 },
+    "near": { "kind": "water", "radius": 1 }, "produce": { "salt": 2 }
+  }
 }

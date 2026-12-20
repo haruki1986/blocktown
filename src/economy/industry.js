@@ -68,7 +68,7 @@ export function workingSet(world, buildings, data) {
   if (connectedRoads.size === 0) return new Set();
   return new Set(list.filter(building => {
     const facility = data[building.kind];
-    return (facility?.produce || facility?.station)
+    return (facility?.produce || facility?.station || facility?.auto)
       && frontRoads(world, footprint(building)).some(road => connectedRoads.has(roadKey(road)));
   }).map(building => building.id));
 }
