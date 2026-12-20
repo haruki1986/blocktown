@@ -1,3 +1,4 @@
+import { isEntry, NOTE_LIMIT } from '../notes/notebook.js';
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
 import { PICK_MAX, PICK_SECONDS } from '../economy/dig.js';
 import { FACTORY_SECONDS } from '../economy/factory.js';
@@ -96,6 +97,19 @@ function validCounts(counts, limit = Infinity) {
 
 const nonNegative = value => Number.isFinite(value) && value >= 0;
 const recurringIssues = new Set([null, 'trash', 'traffic', 'flood', 'sick', 'power']);
+
+function copyNotebook(notebook) {
+  if (!Array.isArray(notebook)) return [];
+  return notebook.filter(isEntry).slice(-NOTE_LIMIT).map(entry => ({
+    ...entry, metrics: { ...entry.metrics }, fun: [...entry.fun], trouble: [...entry.trouble],
+  }));
+}
+
+function copyLastSession(session) {
+  return isRecord(session) && nonNegative(session.played) && typeof session.asked === 'boolean'
+    ? { played: session.played, asked: session.asked }
+    : null;
+}
 
 function validRecurringIssue(recur) {
   return isRecord(recur) && recurringIssues.has(recur.open) && nonNegative(recur.rest);
@@ -196,6 +210,8 @@ export function migrate(data) {
     recur: data.recur === undefined ? createRecurringIssue() : { ...data.recur },
     weather: data.weather === undefined ? createWeather() : copyWeather(data.weather),
     broken: [...(data.broken ?? [])],
+    notebook: copyNotebook(data.notebook),
+    lastSession: copyLastSession(data.lastSession),
     workCarry: Object.fromEntries(Object.entries(data.workCarry ?? {}).filter(([id]) => buildingIds.has(id))),
   };
 }
@@ -219,7 +235,7 @@ function copyBlock(block) {
 function copyTown({
   level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
   growth = {}, harvested = 0, mealClock = 0, pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0,
-  recur = createRecurringIssue(), weather = createWeather(), broken = [], workCarry = {},
+  recur = createRecurringIssue(), weather = createWeather(), broken = [], workCarry = {}, notebook, lastSession,
 }) {
   return {
     level,
@@ -246,6 +262,8 @@ function copyTown({
     weather: copyWeather(weather),
     broken: [...broken],
     workCarry: { ...workCarry },
+    notebook: copyNotebook(notebook),
+    lastSession: copyLastSession(lastSession),
   };
 }
 

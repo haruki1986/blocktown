@@ -1,3 +1,4 @@
+import { shouldAskOnOpen } from './notes/notebook.js';
 import { SaveStore } from './save/save.js';
 import { needsBackupReminder, notices } from './ui/notices.js';
 import { freshTown, showProfiles } from './ui/profiles.js';
@@ -74,9 +75,11 @@ function warnUnsaved() {
 
 function play(profile, town, remind = false) {
   const game = startTown(app, { profile, town, store });
-  bindTownMenu(app, {
+  const menu = bindTownMenu(app, {
     profile,
     getTown: game.getTown,
+    addNote: game.addNote,
+    markAsked: game.markAsked,
     remind,
     onExit() {
       game.stop({ saveTime: true });
@@ -101,6 +104,7 @@ function play(profile, town, remind = false) {
       notices.show('これは まえの ゲームの ファイルだよ。今の まちは そのままに するね', { kind: 'warn' });
     },
   });
+  if (shouldAskOnOpen(game.previousSession, profile.playCount)) menu.askOnOpen();
 }
 
 choosePlayer();

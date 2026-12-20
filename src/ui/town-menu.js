@@ -1,9 +1,12 @@
 import { downloadBackup, exportText } from '../save/backup.js';
 import { confirmChange, freshTown, showRestore } from './profiles.js';
+import { showNotebook, showReflection } from './reflection.js';
 
 const difficultyLabels = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 
-export function bindTownMenu(container, { profile, getTown, onExit, onBackup, onReplace, onOldTown, onDifficulty, remind }) {
+export function bindTownMenu(container, {
+  profile, getTown, addNote, markAsked, onExit, onBackup, onReplace, onOldTown, onDifficulty, remind,
+}) {
   const menu = container.querySelector('#menu');
   const dialog = document.createElement('dialog');
   dialog.className = 'profile-panel';
@@ -79,16 +82,43 @@ export function bindTownMenu(container, { profile, getTown, onExit, onBackup, on
     dialog.querySelector('[aria-pressed="true"]')?.focus();
   }
 
+  function reflect(title, onDone, asked = true) {
+    showReflection(dialog, {
+      difficulty: profile.difficulty,
+      title,
+      onDone(answers) {
+        if (answers) addNote(answers);
+        onDone();
+      },
+    });
+    if (asked) markAsked();
+  }
+
+  function viewNotebook() {
+    showNotebook(dialog, getTown().notebook, {
+      onWrite: () => reflect('きょうは どうだった？', viewNotebook, false),
+      onBack: showMenu,
+    });
+  }
+
+  function askOnOpen() {
+    reflect('この前 あそんだとき、どうだった？', () => dialog.close());
+  }
+
   function showMenu() {
     dialog.innerHTML = `
       <h2>メニュー</h2>
+      <button type="button">きょうは おしまい</button>
+      <button type="button">📝 アイデアノート</button>
       <button type="button">むずかしさ：${difficultyLabels[profile.difficulty]}</button>
       <button type="button">だれが遊ぶ？にもどる</button>
       <button type="button">バックアップをとる</button>
       <button type="button">バックアップからもどす</button>
       <button type="button">さいしょから</button>
       <button type="button">とじる</button>`;
-    const [difficulty, exit, backup, restore, reset, close] = dialog.querySelectorAll('button');
+    const [finish, notes, difficulty, exit, backup, restore, reset, close] = dialog.querySelectorAll('button');
+    finish.addEventListener('click', () => reflect('きょうは どうだった？', onExit));
+    notes.addEventListener('click', viewNotebook);
     difficulty.addEventListener('click', showDifficulty);
     exit.addEventListener('click', onExit);
     backup.addEventListener('click', showBackup);
@@ -107,7 +137,7 @@ export function bindTownMenu(container, { profile, getTown, onExit, onBackup, on
   menu.disabled = false;
   if (!remind) {
     reminder.remove();
-    return;
+    return { askOnOpen };
   }
   reminder.innerHTML = `
     <p>バックアップをとろう</p>
@@ -119,4 +149,5 @@ export function bindTownMenu(container, { profile, getTown, onExit, onBackup, on
     showBackup();
   });
   later.addEventListener('click', () => reminder.remove());
+  return { askOnOpen };
 }

@@ -6,6 +6,7 @@ import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
 import { isFacility, placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
+import { addEntry, createEntry } from '../notes/notebook.js';
 import { decideAction, needsQuiz, QUIZ_SCENES } from '../play/actions.js';
 import { DISTANCE_MAX, homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
 import { QuizHistory } from '../quiz/history.js';
@@ -279,6 +280,14 @@ export function startTown(container, { profile, town, store }) {
   fps.hidden = !showFps;
 
   const { world, buildings, lastTurns: savedTurns, town: townState } = fromTownSave(town);
+  const previousSession = townState.lastSession;
+  townState.lastSession = { played: 0, asked: false };
+  const session = createSession();
+  let lastTurns = savedTurns;
+  let metrics;
+  let savedClock;
+  const getTown = () => toTownSave(world, buildings, lastTurns, townState);
+  const notebook = { previousSession, addNote, markAsked, metricsNow };
   const cropStages = new Map();
   const renderWorld = {
     get bounds() { return world.bounds; },
@@ -299,10 +308,15 @@ export function startTown(container, { profile, town, store }) {
     notices.show('このブラウザでは 3D で見られません', { kind: 'warn' });
     // Keep unexpected rendering errors visible in the console.
     console.error(error);
-    return { getTown: () => town, stop: () => screen.remove() };
+    return {
+      ...notebook, getTown,
+      stop({ saveTime = false } = {}) {
+        if (saveTime) saveElapsedTime();
+        screen.remove();
+      },
+    };
   }
 
-  const session = createSession();
   const resumedForecast = resumeWeather(townState);
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -318,7 +332,6 @@ export function startTown(container, { profile, town, store }) {
 
   const water = new WaterSim(world);
   const camera = bindCamera(canvas, screen, view, () => world.bounds, tap, signal);
-  let lastTurns = savedTurns;
   let tool = 'grass';
   let lastDigTap;
   let unlocked = unlockedTools(townState.level);
@@ -356,7 +369,6 @@ export function startTown(container, { profile, town, store }) {
   let displayedSeason;
   let repairLabelVersion;
   let brokenSigns = new Map();
-  let metrics;
   const metricSources = {};
   let troubledHomes = new Map();
   let troubledVersion;
@@ -364,7 +376,6 @@ export function startTown(container, { profile, town, store }) {
   let facilities = new Map();
   let letterEntry;
   let rangeVersion;
-  let savedClock = townState.clock;
   const economyUI = bindEconomy(screen, {
     town: townState, getData: () => economy, getTownVoice,
     isWorking: id => working.has(id), onCraft: craft, signal,
@@ -556,9 +567,25 @@ export function startTown(container, { profile, town, store }) {
     refreshMarkers();
   }
 
+  function metricsNow() {
+    const shown = visibleMetrics(townState).filter(key => Number.isFinite(metrics?.[key]));
+    return Object.fromEntries(shown.map(key => [key, metrics[key]]));
+  }
+
+  function addNote(answers) {
+    addEntry(townState, createEntry({ ...answers, level: townState.level, metrics: metricsNow() }));
+    save();
+  }
+
+  function markAsked() {
+    townState.lastSession.asked = true;
+    save();
+  }
+
   function save() {
     savedClock = townState.clock;
-    if (!store.saveTown(profile.id, toTownSave(world, buildings, lastTurns, townState)).ok) {
+    townState.lastSession.played = Math.round(session.played);
+    if (!store.saveTown(profile.id, getTown()).ok) {
       notices.show('ほぞんできません。バックアップをとってね', { kind: 'warn' });
     }
   }
@@ -1266,7 +1293,8 @@ export function startTown(container, { profile, town, store }) {
   frame = requestAnimationFrame(render);
 
   return {
-    getTown: () => toTownSave(world, buildings, lastTurns, townState),
+    ...notebook,
+    getTown,
     stop({ saveTime = false } = {}) {
       if (saveTime) saveElapsedTime();
       listeners.abort();

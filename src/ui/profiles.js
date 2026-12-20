@@ -1,3 +1,4 @@
+import { markExported, notebookText } from '../notes/notebook.js';
 import { importText } from '../save/backup.js';
 import { PROFILE_LIMIT, recommendedDifficulty, toTownSave } from '../save/save.js';
 import { createStartTown } from '../world/terrain.js';
@@ -134,6 +135,74 @@ export function showProfiles(container, store, onPlay, onOldTown) {
   const panel = screen.firstElementChild;
   container.replaceChildren(screen);
 
+  function showNotebookExport() {
+    panel.innerHTML = `
+      <h2>📝 アイデアノートを書き出す</h2>
+      <button type="button" class="primary">まだ 書き出していない分</button>
+      <button type="button">ぜんぶ</button>
+      <label hidden>アイデアノートの もじ<textarea rows="8" readonly></textarea></label>
+      <p class="form-message" role="status"></p>
+      <button type="button">もどる</button>`;
+    const [unexported, everything, back] = panel.querySelectorAll('button');
+    const box = panel.querySelector('textarea');
+    const status = panel.querySelector('[role="status"]');
+    let copiedNotes;
+
+    function markCopied(snapshot) {
+      if (snapshot.marked) return;
+      snapshot.marked = true;
+      let saved = true;
+      for (const { profile, entries } of snapshot.groups) {
+        const current = store.loadTown(profile.id);
+        if (!current.ok) continue;
+        const town = { ...current.town, notebook: current.town.notebook.map(entry => ({ ...entry })) };
+        markExported(town, entries.map(entry => entry.id));
+        if (!store.saveTown(profile.id, town).ok) saved = false;
+      }
+      if (copiedNotes === snapshot) {
+        status.textContent = saved ? 'コピーしました。' : 'コピーできたよ。書き出した しるしは ほぞんできなかったよ。';
+      }
+    }
+
+    async function writeNotes(all) {
+      const groups = [];
+      for (const profile of store.listProfiles()) {
+        const loaded = store.loadTown(profile.id);
+        if (!loaded.ok) continue;
+        const entries = loaded.town.notebook.filter(entry => all || !entry.exported);
+        if (entries.length) groups.push({ profile, entries });
+      }
+      const content = notebookText(groups, { all, now: Date.now() });
+      const snapshot = { groups, content, marked: false };
+      copiedNotes = snapshot;
+      box.value = content;
+      box.parentElement.hidden = !content;
+      status.textContent = content ? '' : 'まだ 書き出して いない ものは ないよ';
+      if (!content) return;
+
+      try {
+        await navigator.clipboard.writeText(content);
+        markCopied(snapshot);
+      } catch {
+        if (copiedNotes !== snapshot || !panel.contains(box)) return;
+        box.focus();
+        box.select();
+        status.textContent = 'このもじをコピーしてね。';
+      }
+    }
+
+    box.addEventListener('copy', event => {
+      if (!event.clipboardData || !copiedNotes?.content) return;
+      event.clipboardData.setData('text/plain', copiedNotes.content);
+      event.preventDefault();
+      markCopied(copiedNotes);
+    });
+    unexported.addEventListener('click', () => writeNotes(false));
+    everything.addEventListener('click', () => writeNotes(true));
+    back.addEventListener('click', renderPanel);
+    unexported.focus();
+  }
+
   function renderPanel() {
     panel.innerHTML = '<h1>だれが遊ぶ？</h1>';
     if (!store.available()) {
@@ -146,8 +215,10 @@ export function showProfiles(container, store, onPlay, onOldTown) {
     const profiles = store.listProfiles();
     const cards = document.createElement('div');
     cards.className = 'profile-cards';
+    let hasNotes = false;
     for (const profile of profiles) {
       const saved = store.loadTown(profile.id);
+      if (saved.ok && saved.town.notebook.length) hasNotes = true;
       const unreadable = !saved.ok && !['missing', 'old'].includes(saved.reason);
       const card = profileCard(profile, unreadable ? 'よめませんでした。バックアップからもどす' : '遊ぶ');
       card.addEventListener('click', () => {
@@ -186,6 +257,13 @@ export function showProfiles(container, store, onPlay, onOldTown) {
         onPlay(profile, town);
       }, renderPanel));
       panel.append(create);
+    }
+    if (hasNotes) {
+      const exportNotes = document.createElement('button');
+      exportNotes.type = 'button';
+      exportNotes.textContent = '📝 アイデアノートを書き出す';
+      exportNotes.addEventListener('click', showNotebookExport);
+      panel.append(exportNotes);
     }
   }
 

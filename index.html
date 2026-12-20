@@ -432,6 +432,13 @@
       -webkit-user-select: text;
     }
     .profile-panel textarea { resize: vertical; }
+    .reflection-question { font-size: 1.2rem; font-weight: bold; }
+    .reflection-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .reflection-choices button { overflow-wrap: anywhere; }
+    .reflection-choices button[aria-pressed="true"] { border-color: #916719; background: #ffe694; }
+    .notebook-entries { display: grid; gap: 8px; overflow-wrap: anywhere; }
+    .notebook-entries article { padding: 10px; border: 1px solid #b1d5d3; border-radius: 10px; }
+    .notebook-entries h3 { margin: 0 0 4px; font-size: 1rem; }
     .age-options, .difficulty-options { display: grid; gap: 6px; }
     .age-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .difficulty-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
