@@ -1,3 +1,5 @@
+import { createBgm } from './audio/bgm.js';
+import { sharedAudio } from './audio/context.js';
 import { shouldAskOnOpen } from './notes/notebook.js';
 import { SaveStore } from './save/save.js';
 import { needsBackupReminder, notices } from './ui/notices.js';
@@ -44,6 +46,13 @@ try {
 
 const app = document.querySelector('#app');
 const store = new SessionStore(storage);
+const bgm = createBgm({
+  url: new URL('./audio/bgm.mp3', import.meta.url),
+  getAudio: sharedAudio,
+  fetch: window.fetch.bind(window),
+  storage,
+  document,
+});
 
 function choosePlayer() {
   showProfiles(app, store, playSelected, openOldTown);
@@ -74,6 +83,7 @@ function warnUnsaved() {
 }
 
 function play(profile, town, remind = false) {
+  bgm.start();
   const game = startTown(app, { profile, town, store });
   const menu = bindTownMenu(app, {
     profile,
@@ -81,7 +91,9 @@ function play(profile, town, remind = false) {
     addNote: game.addNote,
     markAsked: game.markAsked,
     remind,
+    bgm,
     onExit() {
+      bgm.stop();
       game.stop({ saveTime: true });
       choosePlayer();
     },

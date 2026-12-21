@@ -5,7 +5,7 @@ import { showNotebook, showReflection } from './reflection.js';
 const difficultyLabels = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 
 export function bindTownMenu(container, {
-  profile, getTown, addNote, markAsked, onExit, onBackup, onReplace, onOldTown, onDifficulty, remind,
+  profile, getTown, addNote, markAsked, onExit, onBackup, onReplace, onOldTown, onDifficulty, remind, bgm,
 }) {
   const menu = container.querySelector('#menu');
   const dialog = document.createElement('dialog');
@@ -105,6 +105,19 @@ export function bindTownMenu(container, {
     reflect('この前 あそんだとき、どうだった？', () => dialog.close());
   }
 
+  async function showMusicToggle(difficulty) {
+    if (!await bgm.available() || !dialog.open || !dialog.contains(difficulty)) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    const update = () => { button.textContent = `♪ おんがく：${bgm.enabled ? 'あり' : 'なし'}`; };
+    button.addEventListener('click', () => {
+      bgm.setEnabled(!bgm.enabled);
+      update();
+    });
+    update();
+    difficulty.after(button);
+  }
+
   function showMenu() {
     dialog.innerHTML = `
       <h2>メニュー</h2>
@@ -120,6 +133,7 @@ export function bindTownMenu(container, {
     finish.addEventListener('click', () => reflect('きょうは どうだった？', onExit));
     notes.addEventListener('click', viewNotebook);
     difficulty.addEventListener('click', showDifficulty);
+    void showMusicToggle(difficulty);
     exit.addEventListener('click', onExit);
     backup.addEventListener('click', showBackup);
     restore.addEventListener('click', () => showRestore(dialog, profile, onReplace, showMenu, old => { dialog.close(); onOldTown(old); }));

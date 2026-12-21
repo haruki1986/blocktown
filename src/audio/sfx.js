@@ -1,3 +1,5 @@
+import { sharedAudio } from './context.js';
+
 const notes = {
   place: [510, 790],
   erase: [440, 195],
@@ -6,14 +8,12 @@ const notes = {
   claim: [620, 930],
   levelUp: [520, 1320],
 };
-let audio;
 
 export const sfx = {
   play(kind) {
     try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) return;
-      audio ??= new Audio();
+      const audio = sharedAudio();
+      if (!audio) return;
       if (audio.state !== 'running') audio.resume().catch(() => {});
       const time = audio.currentTime;
       const [from, to] = notes[kind];
