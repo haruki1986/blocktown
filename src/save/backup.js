@@ -1,9 +1,16 @@
+import { isComparison } from '../news/compare.js';
 import { isProfile, readTown } from './save.js';
 
 const APP = 'blocktown';
 
 function backupData(profile, town) {
-  return { app: APP, exportedAt: Date.now(), profile, town };
+  const copy = { ...town };
+  if (Array.isArray(town.comparisons)) {
+    copy.comparisons = town.comparisons.filter(isComparison).map(record => ({
+      ...record, beforePicture: null, afterPicture: null,
+    }));
+  }
+  return { app: APP, exportedAt: Date.now(), profile, town: copy };
 }
 
 export function exportText(profile, town) {

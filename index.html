@@ -353,6 +353,17 @@
     #food-short[hidden], #pick-power[hidden] { display: none; }
     #pick-power { font-variant-numeric: tabular-nums; }
     #inventory-open { font-size: .85rem; }
+    .economy-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    #news-open { justify-content: center; gap: 4px; padding-inline: 7px; }
+    #news-count { padding-inline: 5px; border-radius: 10px; background: #163e49; color: #fff; }
+    .news-content { display: grid; gap: 10px; margin-block: 12px; }
+    .news-content p, .news-content h3 { margin: 0; }
+    .news-content h3:focus { outline: none; }
+    .news-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .news-pictures figure { margin: 0; text-align: center; }
+    .news-pictures img { display: block; width: 100%; height: auto; border-radius: 8px; }
+    .news-replies { display: flex; flex-wrap: wrap; gap: 6px; }
+    .news-navigation:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     #building-cost { justify-self: center; justify-content: center; max-width: 100%; }
     #building-cost[hidden] { display: none; }
     .economy-short { margin-inline-start: 4px; color: #a12720; }
@@ -533,7 +544,12 @@
           <span id="food-short" class="town-stats" hidden>たべものが ないよ</span>
           <span id="pick-power" class="town-stats" aria-label="つるはしの 力" hidden></span>
         </div>
-        <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
+        <div class="economy-actions">
+          <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
+          <button id="news-open" class="quest-button" type="button" aria-label="まちの かいぜんだより" aria-haspopup="dialog">
+            📰 <span id="news-count" hidden></span>
+          </button>
+        </div>
       </div>
       <div id="town-metrics" hidden>
         <button class="quest-button" type="button" data-metric="trash" aria-haspopup="dialog" hidden></button>
@@ -617,6 +633,7 @@
       <p id="economy-feedback" role="status"></p>
       <div id="economy-content"></div>
     </dialog>
+    <dialog id="news-panel" class="quest-panel" aria-labelledby="news-title"></dialog>
   </template>
   <script type="module" src="./src/main.js"></script>
 </body>

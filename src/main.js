@@ -105,6 +105,7 @@ function play(profile, town, remind = false) {
     },
   });
   if (shouldAskOnOpen(game.previousSession, profile.playCount)) menu.askOnOpen();
+  else void game.openNews();
 }
 
 choosePlayer();

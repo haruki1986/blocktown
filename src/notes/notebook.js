@@ -12,6 +12,7 @@ export const IDEA_KINDS = [
   ['building', '🏢', 'たてもの'], ['creature', '🐾', 'いきもの'], ['vehicle', '🚗', 'のりもの'],
   ['quiz', '✏️', 'もんだい'], ['play', '🎮', 'あそびかた'], ['other', '💬', 'そのほか'],
 ];
+export const REPLIES = [['better', '😊', 'よく なった'], ['some', '😐', 'すこし'], ['still', '😟', 'まだ こまってる']];
 export const NOTE_LIMIT = 200;
 export const IDEA_MAX = 80;
 export const ASK_SECONDS = 300;
@@ -21,7 +22,9 @@ const difficultyLabels = { easy: 'かんたん', normal: 'ふつう', hard: 'む
 const fullDate = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 const shortDate = new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric' });
 
-/** @typedef {{id: string, at: number, level: number, metrics: Record<string, number>, fun: string[], trouble: string[], ideaKind: string|null, idea: string, exported: boolean}} Entry */
+/** @typedef {{id: string, type: 'reply', at: number, change: string, answer: string, exported: boolean}} Reply */
+/** @typedef {{id: string, at: number, level: number, metrics: Record<string, number>, fun: string[], trouble: string[], ideaKind: string|null, idea: string, exported: boolean}} Reflection */
+/** @typedef {Reflection|Reply} Entry */
 /** @typedef {{played: number, asked: boolean}} LastSession */
 
 export function sanitizeIdea(text) {
@@ -33,10 +36,18 @@ function orderedIds(options, selected) {
   return options.map(([id]) => id).filter(id => selected.includes(id));
 }
 
+function entryId(rand) {
+  return `i-${Math.floor(rand() * 36 ** 6).toString(36).padStart(6, '0')}`;
+}
+
+export function createReply(change, answer, { now = Date.now(), rand = Math.random } = {}) {
+  return { id: entryId(rand), type: 'reply', at: now, change, answer, exported: false };
+}
+
 export function createEntry({ level, metrics = {}, fun = [], trouble = [], ideaKind, idea = '' },
   { now = Date.now(), rand = Math.random } = {}) {
   return {
-    id: `i-${Math.floor(rand() * 36 ** 6).toString(36).padStart(6, '0')}`,
+    id: entryId(rand),
     at: now, level, metrics: { ...metrics },
     fun: orderedIds(FUN, fun),
     trouble: orderedIds(TROUBLE, trouble),
@@ -59,17 +70,25 @@ function validChoices(options, choices) {
   return Array.isArray(choices) && choices.every(id => options.some(([known]) => known === id));
 }
 
+export function isChangeId(id) {
+  return typeof id === 'string' && /^c[0-9]{1,6}$/.test(id);
+}
+
 export function isEntry(entry) {
-  return entry !== null && typeof entry === 'object' && !Array.isArray(entry)
-    && typeof entry.id === 'string' && /^i-[0-9a-z]{6}$/.test(entry.id)
-    && Number.isFinite(entry.at) && Number.isFinite(new Date(entry.at).getTime())
-    && Number.isSafeInteger(entry.level) && entry.level >= 1
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+    || typeof entry.id !== 'string' || !/^i-[0-9a-z]{6}$/.test(entry.id)
+    || !Number.isFinite(entry.at) || !Number.isFinite(new Date(entry.at).getTime())
+    || typeof entry.exported !== 'boolean') return false;
+  if (entry.type === 'reply') {
+    return isChangeId(entry.change)
+      && REPLIES.some(([id]) => id === entry.answer);
+  }
+  return Number.isSafeInteger(entry.level) && entry.level >= 1
     && entry.metrics !== null && typeof entry.metrics === 'object' && !Array.isArray(entry.metrics)
     && Object.entries(entry.metrics).every(([key, value]) => Object.hasOwn(metricLabels, key) && Number.isFinite(value))
     && validChoices(FUN, entry.fun) && validChoices(TROUBLE, entry.trouble)
     && (entry.ideaKind === null || IDEA_KINDS.some(([id]) => id === entry.ideaKind))
-    && typeof entry.idea === 'string' && sanitizeIdea(entry.idea) === entry.idea
-    && typeof entry.exported === 'boolean';
+    && typeof entry.idea === 'string' && sanitizeIdea(entry.idea) === entry.idea;
 }
 
 function labels(options, ids) {
@@ -84,6 +103,10 @@ export function notebookText(groups, { all, now }) {
     const { name, age, difficulty } = profile;
     lines.push(`## ${sanitizeIdea(name)}（${age}さい・${difficultyLabels[difficulty]}）`);
     for (const entry of included) {
+      if (entry.type === 'reply') {
+        lines.push(`- ${shortDate.format(entry.at)} 改善だより ${entry.change} への返事：${labels(REPLIES, [entry.answer])}`);
+        continue;
+      }
       const { id, at, level, fun, trouble, ideaKind, idea, metrics } = entry;
       lines.push(`- ${shortDate.format(at)} レベル${level} 番号 ${id}`);
       const better = labels(IDEA_KINDS, [ideaKind]) + (idea ? `「${idea}」` : '');

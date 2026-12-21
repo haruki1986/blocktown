@@ -8,7 +8,7 @@ export const LOOKS = { shirt: 6, hair: 4 };
 /** @typedef {{buildingId: string, recipeId: string, left: number}} Craft */
 /** @typedef {{open: null|'trash'|'traffic'|'flood'|'sick'|'power', rest: number}} RecurringIssue */
 /** @typedef {import('./weather.js').Weather} Weather */
-/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean, money: number, items: Record<string, number>, crafts: Craft[], made: Record<string, number>, clock: number, growth: Record<string, number>, harvested: number, mealClock: number, pick: number, pickClock: number, dug: number, found: string[], factoryClock: number, recur: RecurringIssue, weather: Weather, broken: string[], workCarry: Record<string, number>, notebook: import('../notes/notebook.js').Entry[], lastSession: import('../notes/notebook.js').LastSession|null}} Town */
+/** @typedef {{level: number, cleared: string[], open: {questId: string, residentId: string|null}[], residents: Resident[], nextResidentId: number, river: {x0: number, x1: number}|null, guideShown: boolean, money: number, items: Record<string, number>, crafts: Craft[], made: Record<string, number>, clock: number, growth: Record<string, number>, harvested: number, mealClock: number, pick: number, pickClock: number, dug: number, found: string[], factoryClock: number, recur: RecurringIssue, weather: Weather, broken: string[], workCarry: Record<string, number>, notebook: import('../notes/notebook.js').Entry[], lastSession: import('../notes/notebook.js').LastSession|null, newsSeen: string[], comparisons: import('../news/compare.js').Comparison[]}} Town */
 
 /** @returns {RecurringIssue} */
 export function createRecurringIssue() {
@@ -23,7 +23,7 @@ export function createTown(river = null) {
     growth: {}, harvested: 0, mealClock: 0,
     pick: PICK_MAX, pickClock: 0, dug: 0, found: [], factoryClock: 0,
     recur: createRecurringIssue(), weather: createWeather(), broken: [], workCarry: {},
-    notebook: [], lastSession: null,
+    notebook: [], lastSession: null, newsSeen: [], comparisons: [],
   };
 }
 

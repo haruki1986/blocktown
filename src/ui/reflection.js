@@ -1,4 +1,4 @@
-import { FUN, IDEA_KINDS, IDEA_MAX, TROUBLE, sanitizeIdea } from '../notes/notebook.js';
+import { FUN, IDEA_KINDS, IDEA_MAX, REPLIES, TROUBLE, sanitizeIdea } from '../notes/notebook.js';
 import { appendRuby, plainRuby } from '../quiz/ruby.js';
 
 const questions = [
@@ -140,6 +140,14 @@ export function showNotebook(dialog, entries, { onWrite, onBack }) {
     const date = document.createElement('h3');
     date.textContent = dateFormat.format(entry.at);
     article.append(date);
+    if (entry.type === 'reply') {
+      const [, emoji, label] = REPLIES.find(([id]) => id === entry.answer);
+      const line = document.createElement('p');
+      appendRuby(line, `📰 {改善|かいぜん}だより：${emoji} ${label}`);
+      article.append(line);
+      list.append(article);
+      continue;
+    }
     for (const [label, options, ids, idea] of [
       ['たのしかった', FUN, entry.fun, ''],
       ['こまった', TROUBLE, entry.trouble, ''],

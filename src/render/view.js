@@ -57,6 +57,32 @@ function makeWindRotor() {
   return new THREE.ShapeGeometry(shape).translate(0, -0.5, 0);
 }
 
+export function captureTownPicture(canvas, picture, drawCapture, restore) {
+  try {
+    const { width, height } = canvas;
+    if (!width || !height) return null;
+    picture.width = 240;
+    picture.height = 180;
+    const context = picture.getContext('2d');
+    if (!context) return null;
+    const cropWidth = Math.min(width, height * 4 / 3);
+    const cropHeight = Math.min(height, width * 3 / 4);
+    context.fillStyle = '#ade3fa';
+    context.fillRect(0, 0, picture.width, picture.height);
+    try {
+      drawCapture();
+      context.drawImage(canvas, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight,
+        0, 0, picture.width, picture.height);
+      const image = picture.toDataURL('image/jpeg', 0.6);
+      return image.startsWith('data:image/jpeg;base64,') ? image : null;
+    } finally {
+      restore();
+    }
+  } catch {
+    return null;
+  }
+}
+
 export function createView(canvas, world) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -97,7 +123,7 @@ export function createView(canvas, world) {
   let digHighlightStart = 0;
   let rocksLit = false;
   let exposedRocks = [];
-  let target;
+  let currentPose;
   let width = 0;
   let height = 0;
   let pixelRatio = 0;
@@ -126,7 +152,7 @@ export function createView(canvas, world) {
   }
 
   function setPose(pose) {
-    target = pose.target;
+    currentPose = pose;
     const { x, y, z } = cameraPosition(pose);
     camera.position.set(x, y, z);
     camera.lookAt(pose.target.x, 0, pose.target.z);
@@ -409,6 +435,20 @@ export function createView(canvas, world) {
     renderer.render(scene, camera);
   }
 
+  function capture(pose) {
+    const original = currentPose;
+    if (!original || renderer.getContext().isContextLost()) return null;
+    resize();
+    const picture = canvas.ownerDocument.createElement('canvas');
+    return captureTownPicture(canvas, picture, () => {
+      setPose(pose);
+      renderer.render(scene, camera);
+    }, () => {
+      setPose(original);
+      renderer.render(scene, camera);
+    });
+  }
+
   function dispose() {
     people.dispose();
     animals.dispose();
@@ -432,10 +472,10 @@ export function createView(canvas, world) {
   resize();
   sync();
   return {
-    sync, pick, pickResident, pickHarvest, pickBroken, groundAt, setPose, project, pop, render, dispose, markers, setDigHighlight,
+    sync, pick, pickResident, pickHarvest, pickBroken, groundAt, setPose, project, pop, render, capture, dispose, markers, setDigHighlight,
     setSeason, setFlood, setBroken,
     setAnimals: animals.setAnimals,
     setTraffic: cars.setTraffic,
-    setPeople: residents => people.set(residents, target),
+    setPeople: residents => people.set(residents, currentPose?.target),
   };
 }

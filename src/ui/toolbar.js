@@ -6,7 +6,9 @@ import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
 import { isFacility, placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
-import { addEntry, createEntry } from '../notes/notebook.js';
+import { comparisonFor, dropOldestPicture, recordBuild, tickComparisons } from '../news/compare.js';
+import { ideaOwners, unseenChanges, validChanges, whoText } from '../news/news.js';
+import { addEntry, createEntry, createReply } from '../notes/notebook.js';
 import { decideAction, needsQuiz, QUIZ_SCENES } from '../play/actions.js';
 import { DISTANCE_MAX, homePose, lerpPose, panBy, PITCH_TOP, PITCH_SLANT, rotateBy, rotateStep, togglePitch, zoomBy } from '../play/camera.js';
 import { QuizHistory } from '../quiz/history.js';
@@ -27,6 +29,7 @@ import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { roadNeighbors, roadShape } from '../world/roads.js';
 import { NEW_BUILDING_KINDS, footprint, structureBlocks } from '../world/structures.js';
 import { WATER_INTERVAL_MS, WaterSim } from '../world/water.js';
+import { comparisonArticle, showNewsletter } from './newsletter.js';
 import { notices } from './notices.js';
 import { bindEconomy, loadEconomy, repairLabel, townVoiceText, weatherLabel, workText } from './economy.js';
 import { bindQuests, toolNames } from './quests.js';
@@ -195,6 +198,7 @@ function bindCamera(canvas, container, view, getBounds, onTap, signal) {
   container.querySelector('#camera-home').addEventListener('click', () => moveTo(homePose(getBounds())), { signal });
 
   return {
+    get yaw() { return pose.yaw; },
     focusHome({ x, y, z }) {
       const distance = 16;
       const rise = y / Math.sin(pose.pitch);
@@ -269,6 +273,11 @@ export function startTown(container, { profile, town, store }) {
   container.replaceChildren(screen);
   screen.querySelector('#player-name').textContent = profile.name;
   const canvas = screen.querySelector('canvas');
+  const newsButton = screen.querySelector('#news-open');
+  const newsCount = screen.querySelector('#news-count');
+  const newsDialog = screen.querySelector('#news-panel');
+  const listeners = new AbortController();
+  const { signal } = listeners;
   const weatherCard = screen.querySelector('#town-weather');
   const weatherOverlay = screen.querySelector('#weather-overlay');
   const buildingActions = screen.querySelector('#building-actions');
@@ -285,7 +294,20 @@ export function startTown(container, { profile, town, store }) {
   const session = createSession();
   let lastTurns = savedTurns;
   let metrics;
+  let economy;
   let savedClock;
+  let newsChanges = [];
+  const newsReady = fetchJson('src/news/changes.json', signal)
+    .then(data => {
+      if (signal.aborted) return;
+      newsChanges = validChanges(data);
+      updateNewsCount();
+    })
+    .catch(() => {});
+  newsButton.addEventListener('click', () => {
+    if (!screen.querySelector('dialog[open]')) showNews();
+  }, { signal });
+  updateNewsCount();
   const getTown = () => toTownSave(world, buildings, lastTurns, townState);
   const notebook = { previousSession, addNote, markAsked, metricsNow };
   const cropStages = new Map();
@@ -309,17 +331,16 @@ export function startTown(container, { profile, town, store }) {
     // Keep unexpected rendering errors visible in the console.
     console.error(error);
     return {
-      ...notebook, getTown,
+      ...notebook, getTown, openNews,
       stop({ saveTime = false } = {}) {
         if (saveTime) saveElapsedTime();
+        listeners.abort();
         screen.remove();
       },
     };
   }
 
   const resumedForecast = resumeWeather(townState);
-  const listeners = new AbortController();
-  const { signal } = listeners;
   const questionsReady = loadQuestions(path => fetchJson(path, signal)).catch(() => null);
   let storage;
   try {
@@ -354,7 +375,6 @@ export function startTown(container, { profile, town, store }) {
   let questEntries = [];
   let questVersion;
   const judged = new Map();
-  let economy;
   let economyLoading = true;
   let working = new Set();
   let workingVersion;
@@ -585,9 +605,82 @@ export function startTown(container, { profile, town, store }) {
   function save() {
     savedClock = townState.clock;
     townState.lastSession.played = Math.round(session.played);
-    if (!store.saveTown(profile.id, getTown()).ok) {
+    let result = store.saveTown(profile.id, getTown());
+    if (!result.ok && (result.quotaExceeded || store.available())) {
+      while (!result.ok && dropOldestPicture(townState)) {
+        result = store.saveTown(profile.id, getTown());
+      }
+    }
+    if (!result.ok) {
       notices.show('ほぞんできません。バックアップをとってね', { kind: 'warn' });
     }
+  }
+
+  function publishedComparisons() {
+    return townState.comparisons.filter(record => record.status !== 'pending');
+  }
+
+  function updateNewsCount() {
+    const unread = unseenChanges(newsChanges, townState.newsSeen, profile.createdAt).length
+      + publishedComparisons().filter(record => !record.seen).length;
+    newsCount.hidden = unread === 0;
+    newsCount.textContent = unread ? String(unread) : '';
+  }
+
+  function replyTo(change) {
+    return townState.notebook.find(entry => entry.type === 'reply' && entry.change === change.id);
+  }
+
+  function showNews({ unreadOnly = false } = {}) {
+    const unread = unseenChanges(newsChanges, townState.newsSeen, profile.createdAt);
+    const read = unreadOnly ? [] : unseenChanges(newsChanges, [], profile.createdAt)
+      .filter(change => townState.newsSeen.includes(change.id));
+    const groups = [...unread, ...read].some(change => change.ideas.length > 0)
+      ? store.listProfiles().flatMap(other => {
+        if (other.id === profile.id) return [{ profile, notebook: townState.notebook }];
+        const loaded = store.loadTown(other.id);
+        return loaded.ok ? [{ profile: other, notebook: loaded.town.notebook }] : [];
+      })
+      : [];
+    const changeArticle = change => {
+      const owners = ideaOwners(change, groups);
+      return {
+        change, title: change.title, text: change.text, attribution: whoText(change, owners),
+        yours: owners.some(owner => owner.id === profile.id), answer: replyTo(change)?.answer,
+      };
+    };
+    const buildingName = kind => economy?.buildings[kind]?.name ?? toolNames[kind];
+    const comparisons = unreadOnly ? [] : publishedComparisons().sort((a, b) => b.at - a.at)
+      .map(record => ({
+        ...comparisonArticle(record, metrics?.[record.metric], buildingName),
+        record, status: record.status, beforePicture: record.beforePicture, afterPicture: record.afterPicture,
+      }));
+    showNewsletter(newsDialog, {
+      articles: [...unread.map(changeArticle), ...comparisons, ...read.map(changeArticle)],
+      onSeen(article) {
+        if (article.change) {
+          if (townState.newsSeen.includes(article.change.id)) return;
+          townState.newsSeen.push(article.change.id);
+        } else {
+          const { record, status } = article;
+          if (record.seen || record.status !== status) return;
+          record.seen = true;
+        }
+        save();
+        updateNewsCount();
+      },
+      onReply(change, answer) {
+        if (replyTo(change)) return;
+        addEntry(townState, createReply(change.id, answer));
+        save();
+      },
+    });
+  }
+
+  async function openNews() {
+    await newsReady;
+    if (signal.aborted || !screen.isConnected || screen.querySelector('dialog[open]')) return;
+    if (unseenChanges(newsChanges, townState.newsSeen, profile.createdAt).length) showNews({ unreadOnly: true });
   }
 
   function updateTools() {
@@ -849,13 +942,42 @@ export function startTown(container, { profile, town, store }) {
     return true;
   }
 
-  function placeBuilding({ kind, x, y, z, turns }, blockedMessage) {
-    if (!canBuild({ kind, x, y, z, turns }, blockedMessage)) return;
+  let weatherMetrics = {};
+  function metricsUnder(weather) {
+    if (weather === townState.weather.today) return metrics;
+    if (weatherMetrics.current !== metrics || weatherMetrics.weather !== weather) {
+      const town = { ...townState, weather: { ...townState.weather, today: weather } };
+      weatherMetrics = {
+        current: metrics, weather,
+        values: computeMetrics(world, buildings, town, economy.buildings, working, {}, flood),
+      };
+    }
+    return weatherMetrics.values;
+  }
+
+  function townPicture({ x, z, yaw }) {
+    return view.capture({ target: { x, z }, yaw, pitch: PITCH_SLANT, distance: 22 });
+  }
+
+  function placeBuilding(action, blockedMessage) {
+    const { kind, x, y, z, turns } = action;
+    if (!canBuild(action, blockedMessage)) return;
+    const metric = metrics && comparisonFor(kind, metrics, visibleMetrics(townState));
+    let beforeView;
+    let beforePicture = null;
+    if (metric && !townState.comparisons.some(record => record.metric === metric && record.status !== 'better')) {
+      const tiles = footprint(action);
+      const xs = tiles.map(tile => tile.x);
+      const zs = tiles.map(tile => tile.z);
+      beforeView = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2, yaw: camera.yaw };
+      beforePicture = townPicture(beforeView);
+    }
     const building = buildings.place(kind, x, y, z, turns);
     if (!building) {
       placementBlocked(blockedMessage);
       return;
     }
+    if (metric) recordBuild(townState, kind, metric, { before: metrics[metric], view: beforeView, picture: () => beforePicture });
     pay(townState, buildingCost(kind));
     if (kind === 'house') {
       moveIn(townState, building);
@@ -1215,14 +1337,19 @@ export function startTown(container, { profile, town, store }) {
     }
     syncCropLooks();
     const metricsChanged = (periodChanged || workingChanged || weather !== townState.weather.today) && recalculateMetrics();
+    const comparisonsChanged = tickComparisons(townState, metrics, 1, townPicture, Date.now(), metricsUnder);
     const recurring = !loadingQuests && tickRecur(townState, metrics, quests, 1);
     const changed = workingChanged || weatherMessages.length > 0 || recurring
       || crafted.length > 0 || factoryMade.length > 0 || meals.length > 0 || ripe.length > 0
       || events.some(event => event.type !== 'full');
     if (changed || metricsChanged) refreshQuests(Boolean(changed), metricsChanged);
     else economyUI.update(buildingCost(tool), questEntries);
-    if (changed || periodChanged) save();
+    if (changed || periodChanged || comparisonsChanged.length) save();
+    if (comparisonsChanged.length) updateNewsCount();
     if (weatherMessages.length) notices.show(weatherMessages.join('。'));
+    if (comparisonsChanged.some(record => record.status === 'better')) {
+      notices.show('📰 まちが よく なったよ！ かいぜんだよりを 見てね');
+    }
   }
 
   function saveElapsedTime() {
@@ -1294,7 +1421,7 @@ export function startTown(container, { profile, town, store }) {
 
   return {
     ...notebook,
-    getTown,
+    getTown, openNews,
     stop({ saveTime = false } = {}) {
       if (saveTime) saveElapsedTime();
       listeners.abort();

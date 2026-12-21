@@ -1,3 +1,4 @@
+import { isComparison } from '../news/compare.js';
 import { isEntry, NOTE_LIMIT } from '../notes/notebook.js';
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
 import { PICK_MAX, PICK_SECONDS } from '../economy/dig.js';
@@ -100,8 +101,19 @@ const recurringIssues = new Set([null, 'trash', 'traffic', 'flood', 'sick', 'pow
 
 function copyNotebook(notebook) {
   if (!Array.isArray(notebook)) return [];
-  return notebook.filter(isEntry).slice(-NOTE_LIMIT).map(entry => ({
+  return notebook.filter(isEntry).slice(-NOTE_LIMIT).map(entry => entry.type === 'reply' ? { ...entry } : ({
     ...entry, metrics: { ...entry.metrics }, fun: [...entry.fun], trouble: [...entry.trouble],
+  }));
+}
+
+function copyNewsSeen(newsSeen) {
+  return Array.isArray(newsSeen) ? newsSeen.filter(id => typeof id === 'string') : [];
+}
+
+function copyComparisons(comparisons) {
+  if (!Array.isArray(comparisons)) return [];
+  return comparisons.filter(isComparison).map(record => ({
+    ...record, kinds: [...record.kinds], view: { ...record.view },
   }));
 }
 
@@ -210,6 +222,8 @@ export function migrate(data) {
     recur: data.recur === undefined ? createRecurringIssue() : { ...data.recur },
     weather: data.weather === undefined ? createWeather() : copyWeather(data.weather),
     broken: [...(data.broken ?? [])],
+    newsSeen: copyNewsSeen(data.newsSeen),
+    comparisons: copyComparisons(data.comparisons),
     notebook: copyNotebook(data.notebook),
     lastSession: copyLastSession(data.lastSession),
     workCarry: Object.fromEntries(Object.entries(data.workCarry ?? {}).filter(([id]) => buildingIds.has(id))),
@@ -235,7 +249,7 @@ function copyBlock(block) {
 function copyTown({
   level, cleared, open, residents, nextResidentId, river, guideShown, money, items, crafts, made, clock,
   growth = {}, harvested = 0, mealClock = 0, pick = PICK_MAX, pickClock = 0, dug = 0, found = [], factoryClock = 0,
-  recur = createRecurringIssue(), weather = createWeather(), broken = [], workCarry = {}, notebook, lastSession,
+  recur = createRecurringIssue(), weather = createWeather(), broken = [], workCarry = {}, notebook, lastSession, newsSeen, comparisons,
 }) {
   return {
     level,
@@ -262,6 +276,8 @@ function copyTown({
     weather: copyWeather(weather),
     broken: [...broken],
     workCarry: { ...workCarry },
+    newsSeen: copyNewsSeen(newsSeen),
+    comparisons: copyComparisons(comparisons),
     notebook: copyNotebook(notebook),
     lastSession: copyLastSession(lastSession),
   };
@@ -383,8 +399,8 @@ export class SaveStore {
     try {
       this.#storage.setItem(TOWN_KEY_PREFIX + id, JSON.stringify(town));
       return { ok: true };
-    } catch {
-      return { ok: false };
+    } catch (error) {
+      return error?.name === 'QuotaExceededError' ? { ok: false, quotaExceeded: true } : { ok: false };
     }
   }
 
