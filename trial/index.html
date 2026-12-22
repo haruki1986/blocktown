@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>まちの中で つくる</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    { "imports": { "three": "../vendor/three.module.js" } }
+  </script>
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <main id="game">
+    <canvas id="town" aria-label="まち"></canvas>
+    <header>
+      <button id="reset">さいしょから</button>
+      <button id="view" aria-pressed="false">見え方</button>
+      <button id="character">キャラ</button>
+      <output id="fps">– FPS</output>
+    </header>
+    <div id="message" role="status" hidden></div>
+    <div class="controls">
+      <div id="stick" aria-label="あるく"><span></span></div>
+      <button id="jump">ジャンプ</button>
+    </div>
+    <nav id="tools" aria-label="どうぐ">
+      <button data-tool="walk" aria-pressed="true">あるく</button>
+      <button data-tool="grass" aria-pressed="false"><i></i>草</button>
+      <button data-tool="wall" aria-pressed="false"><i></i>かべ</button>
+      <button data-tool="window" aria-pressed="false"><i></i>まど</button>
+      <button data-tool="roof" aria-pressed="false"><i></i>やね</button>
+      <button data-tool="kilnBrick" aria-pressed="false"><i></i>れんが</button>
+      <button data-tool="erase" aria-pressed="false">けす</button>
+    </nav>
+  </main>
+  <dialog id="intro" aria-labelledby="intro-title">
+    <h1 id="intro-title">まちの中で つくる</h1>
+    <p>左下の ○ で あるく。<br>まちを なぞると 見まわせる。<br>下の どうぐを えらんで、<br>おきたい ところを おす。</p>
+    <h2 id="character-title">だれで あそぶ？</h2>
+    <div id="characters" role="group" aria-labelledby="character-title"></div>
+    <button id="start" autofocus>はじめる</button>
+  </dialog>
+  <p id="error" role="alert" hidden>WebGL が つかえないよ</p>
+</body>
+</html>
