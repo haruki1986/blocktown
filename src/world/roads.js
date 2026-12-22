@@ -82,6 +82,11 @@ export function frontRoads(world, cells) {
         const road = { x: nx, y: sameHeight ? y : y - 1, z: nz };
         roads.set(cellKey(road), road);
       }
+      // Buildings on the river stand one level below the banks and bridges.
+      if (y === 0 && world.get(nx, 1, nz)?.kind === 'road') {
+        const road = { x: nx, y: 1, z: nz };
+        roads.set(cellKey(road), road);
+      }
     }
   }
   return [...roads.values()];

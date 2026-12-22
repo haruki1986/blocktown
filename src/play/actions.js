@@ -44,9 +44,11 @@ export function decideAction({ tool, hit, world, buildings, turnButtonOpen, last
   }
 
   if (!isKind(tool) || !BLOCKS[tool].placeable) return { type: 'none' };
-  const next = onWater ? { x, y, z } : { x: x + nx, y: y + ny, z: z + nz };
+  // A road over the river is a bridge at the height of the banks. The water stays below.
+  const bridge = onWater && y === 0 && tool === 'road';
+  const next = bridge ? { x, y: 1, z } : onWater ? { x, y, z } : { x: x + nx, y: y + ny, z: z + nz };
   if (next.y > STACK_LIMIT || !world.inBounds(next.x, next.y, next.z)) return { type: 'none' };
-  if (!onWater && world.get(next.x, next.y, next.z)) return { type: 'none' };
+  if ((bridge || !onWater) && world.get(next.x, next.y, next.z)) return { type: 'none' };
   if (world.get(next.x, next.y - 1, next.z)?.kind === 'road') return { type: 'none' };
   return { type: 'placeBlock', ...next, kind: tool };
 }

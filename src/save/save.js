@@ -295,10 +295,22 @@ export function toTownSave(world, buildings, lastTurns, town) {
   };
 }
 
+/** 前は、川に置いた道が川底にできた。岸と同じ高さの橋に直し、下に川を戻す。 */
+function raiseSunkenRoads(world) {
+  for (const { x, y, z, kind } of world.all()) {
+    if (y !== 0 || kind !== 'road') continue;
+    const above = world.get(x, 1, z);
+    if (above && above.kind !== 'water') continue;
+    world.set({ x, y: 0, z, kind: 'water', water: { level: WATER_RANGE + 1, source: true } });
+    world.set({ x, y: 1, z, kind: 'road' });
+  }
+}
+
 /** @param {TownSave} save */
 export function fromTownSave(save) {
   const world = new World(save.bounds);
   for (const block of save.blocks) world.set(copyBlock(block));
+  raiseSunkenRoads(world);
   const buildings = new Buildings(world);
   buildings.load(save.buildings);
   return { world, buildings, lastTurns: save.lastTurns, town: copyTown(save) };
