@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeMaterials } from '../src/render/textures.js';
 import { roadShape } from '../src/world/roads.js';
-import { CUT, HIDE, isCut, makeBoom, SOFT } from './camera.js';
+import { CUT, fieldOfView, HIDE, isCut, makeBoom, SOFT } from './camera.js';
 import { cadence } from './characters.js';
 import { createFigures, loadModels, portrait } from './figures.js';
 import { applySkin } from './skins.js';
@@ -60,6 +60,7 @@ export function makeView(canvas) {
   let world;
   let width, height, ratio;
   let boom = null;
+  let wasFirst = false;
   let cutting = false;
   let lastX, lastZ;
 
@@ -120,8 +121,6 @@ export function makeView(canvas) {
     height = h;
     ratio = r;
     camera.aspect = w / h;
-    camera.fov = camera.aspect < 0.8 ? 68 : 58;
-    camera.updateProjectionMatrix();
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
   }
@@ -140,11 +139,11 @@ export function makeView(canvas) {
     if (!cameraRoom(world, eye, 0.05)) eye.y = player.y + 0.66;
     const forwardX = Math.sin(yaw);
     const forwardZ = -Math.cos(yaw);
-    if (!first) boom ??= makeBoom();
-    else boom = null;
-    const { distance: back, tilt } = first
-      ? { distance: 0, tilt: pitch }
-      : boom(world, eye, yaw, pitch, dt);
+    if (!boom || first !== wasFirst) boom = makeBoom();
+    wasFirst = first;
+    const { distance: back, tilt } = boom(world, eye, yaw, pitch, dt, first);
+    camera.fov = fieldOfView(back, camera.aspect);
+    camera.updateProjectionMatrix();
     direction.set(forwardX * Math.cos(tilt), Math.sin(tilt), forwardZ * Math.cos(tilt));
     camera.position.copy(eye).addScaledVector(direction, -back);
     camera.lookAt(aim.copy(camera.position).add(direction));

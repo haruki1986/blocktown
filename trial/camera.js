@@ -1,6 +1,8 @@
 import { cameraRoom } from './walk.js';
 
 export const FAR = 3.3;
+// 目の高さの視点でも、目の前がせまくならないよう、少しだけ後ろから見る。
+export const NEAR = 0.4;
 // 自分のすがたをかくす近さ。
 export const HIDE = 0.7;
 const DOWN = 0.14;
@@ -23,29 +25,35 @@ export function freeBehind(world, eye, yaw, tilt) {
   return free;
 }
 
+// 目の高さでは広く、後ろから見るときはふつうに映す（たての角度）。
+export function fieldOfView(distance, aspect) {
+  const wide = 1 - Math.min(1, Math.max(0, (distance - NEAR) / 1.1));
+  return aspect < 0.8 ? 68 + 14 * wide : 58 + 16 * wide;
+}
+
 // 向きは指だけで決まる。ここで変えるのは、自分からの遠さだけ。
 export function makeBoom() {
   let distance = null;
   let close = false;
   let held = 0;
   let waited = 0;
-  return (world, eye, yaw, pitch, dt) => {
+  return (world, eye, yaw, pitch, dt, first = false) => {
     // せまい所かどうかは、いつもの見下ろし方でも確かめる。上を向くたびに出入りしないように。
     const free = Math.min(
       freeBehind(world, eye, yaw, pitch - DOWN),
       freeBehind(world, eye, yaw, Math.min(pitch, -0.12) - DOWN),
     );
     if (distance === null) {
-      close = free < 0.95;
-      distance = close ? 0 : free;
+      close = first || free < 0.95;
+      distance = close ? Math.min(NEAR, free) : free;
     }
     // せまい所では目の高さに落ちつき、しばらく広い所が続いてから後ろへもどる。
     held = (close ? free > 1.7 : free < 0.95) ? held + dt : 0;
-    if (held > (close ? 0.5 : 0.12)) {
+    if (!first && held > (close ? 0.5 : 0.12)) {
       close = !close;
       held = 0;
     }
-    const target = close ? 0 : free;
+    const target = close ? Math.min(NEAR, free) : free;
     if (target < distance) {
       waited = 0;
       distance += (target - distance) * (1 - Math.exp(-(close ? 8 : 20) * dt));
@@ -54,6 +62,7 @@ export function makeBoom() {
       waited += dt;
       if (waited > 1) distance += (target - distance) * (1 - Math.exp(-2.5 * dt));
     }
+    if (close && distance < HIDE) distance = Math.min(distance, free);
     return { distance, tilt: pitch - DOWN * Math.min(1, distance / 1.5) };
   };
 }
