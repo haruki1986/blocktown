@@ -81,21 +81,22 @@ button:focus-visible { outline: 3px solid #1d554e; outline-offset: 2px; }
   pointer-events: auto;
   display: grid;
   place-items: center;
-  flex: 0 0 88px;
-  height: 88px;
+  flex: 0 0 120px;
+  height: 120px;
   border: 2px solid var(--edge);
   border-radius: 50%;
   background: #fffdf2c9;
 }
 #stick span {
-  width: 34px;
-  height: 34px;
+  width: 46px;
+  height: 46px;
   border: 2px solid #235b46;
   border-radius: 50%;
   background: var(--green);
   pointer-events: none;
 }
-#jump { min-width: 88px; background: #ffe4a2; }
+#jump { width: 104px; height: 104px; border-radius: 50%; background: #ffe4a2; }
+#jump:active { background: #ffcf66; }
 nav {
   display: grid;
   justify-content: center;

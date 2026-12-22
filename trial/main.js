@@ -1,4 +1,5 @@
 import { heroes } from './characters.js';
+import { pushStick, zoneAt } from './controls.js';
 import { makeTown, makeResidents, RESIDENT_HEIGHT, RESIDENT_RADIUS, spawn } from './town.js';
 import { makeView } from './view.js';
 import { blockBox, overlaps, walk } from './walk.js';
@@ -25,7 +26,7 @@ function play(view) {
   const keys = new Set();
   const pointers = new Map();
   let world, player, residents, advanceResidents, shownY, yaw, pitch, first, tool, goal;
-  let stickId, lookId, stickX, stickZ, jump;
+  let stickId, stickBase, lookId, stickX, stickZ, jump;
   let lastFrame, fpsStart, frames, request, resetTimer, messageTimer;
   let lost = false;
   let character = heroes[0];
@@ -69,7 +70,7 @@ function play(view) {
   function clearStick() {
     stickId = null;
     stickX = stickZ = 0;
-    stick.firstElementChild.style.transform = '';
+    stick.style.transform = stick.firstElementChild.style.transform = '';
   }
 
   function clearInput() {
@@ -178,23 +179,27 @@ function play(view) {
   }
 
   function moveStick(event) {
-    const rect = stick.getBoundingClientRect();
-    const x = event.clientX - (rect.left + rect.width / 2);
-    const z = event.clientY - (rect.top + rect.height / 2);
-    const length = Math.hypot(x, z);
-    const range = Math.min(1, Math.max(0, (length - 4) / 28));
-    stickX = range ? range * x / length : 0;
-    stickZ = range ? range * z / length : 0;
-    stick.firstElementChild.style.transform = `translate(${stickX * 27}px, ${stickZ * 27}px)`;
-    if (range) goal = null;
+    const push = pushStick(stickBase.now, event.clientX, event.clientY);
+    ({ x: stickX, z: stickZ, base: stickBase.now } = push);
+    const { home, now } = stickBase;
+    stick.style.transform = `translate(${now.x - home.x}px, ${now.y - home.y}px)`;
+    stick.firstElementChild.style.transform = `translate(${stickX * 38}px, ${stickZ * 38}px)`;
+    if (stickX || stickZ) goal = null;
   }
 
-  stick.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || stickId !== null) return;
+  function holdStick(event) {
+    // 1本目の指がまた来たら、前の指は「はなれた」の知らせがなくても、もうない。
+    if (event.button !== 0 || (stickId !== null && !event.isPrimary)) return;
+    clearStick();
     stickId = event.pointerId;
+    const rect = stick.getBoundingClientRect();
+    const home = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    stickBase = { home, now: home };
     stick.setPointerCapture(stickId);
     moveStick(event);
-  });
+  }
+
+  stick.addEventListener('pointerdown', holdStick);
   stick.addEventListener('pointermove', event => {
     if (event.pointerId === stickId) moveStick(event);
   });
@@ -207,6 +212,15 @@ function play(view) {
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
     const { pointerId, clientX: x, clientY: y } = event;
+    // ボタンのすぐそばは、ボタンをねらった指とみなす。
+    const zone = zoneAt(x, y, {
+      stick: stick.getBoundingClientRect(),
+      jump: $('jump').getBoundingClientRect(),
+      nav: $('tools').getBoundingClientRect(),
+    });
+    if (zone === 'stick') holdStick(event);
+    if (zone === 'jump') jump = true;
+    if (zone) return;
     pointers.set(pointerId, { x, y, dragged: false });
     canvas.setPointerCapture(pointerId);
   });
@@ -237,7 +251,10 @@ function play(view) {
     });
   }
 
-  for (const button of knobs) button.addEventListener('click', () => select(button.dataset.tool));
+  for (const button of knobs) {
+    // 歩いている指があると click が来ないので、さわったときに選ぶ。
+    for (const type of ['pointerdown', 'click']) button.addEventListener(type, () => select(button.dataset.tool));
+  }
   $('jump').addEventListener('pointerdown', event => {
     if (event.button === 0) jump = true;
   });

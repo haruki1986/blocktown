@@ -26,21 +26,21 @@ export function overlaps(person, box, radius = BODY_RADIUS, height = BODY_HEIGHT
     && person.y + height > box.bottom + EPS && person.y < box.top - EPS;
 }
 
-function nearby(world, { x, y, z }, below = 0, above = 0) {
+function nearby(world, { x, y, z }, below = 0, above = 0, matters = () => true) {
   const boxes = [];
   for (let bx = Math.ceil(x - 1.15); bx <= Math.floor(x + 1.15); bx++) {
     for (let bz = Math.ceil(z - 1.15); bz <= Math.floor(z + 1.15); bz++) {
       for (let by = Math.max(0, Math.floor(y - below)); by <= Math.min(MAX_HEIGHT, y + above + 2); by++) {
         const block = world.get(bx, by, bz);
-        if (block) boxes.push(blockBox(block));
+        if (block && matters(block)) boxes.push(blockBox(block));
       }
     }
   }
   return boxes;
 }
 
-export function cameraRoom(world, point, radius) {
-  return !nearby(world, point, radius).some(box => overlaps(
+export function cameraRoom(world, point, radius, matters) {
+  return !nearby(world, point, radius, 0, matters).some(box => overlaps(
     { ...point, y: point.y - radius }, box, radius, radius * 2,
   ));
 }

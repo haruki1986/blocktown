@@ -1,10 +1,30 @@
 import * as THREE from 'three';
 import { makeMaterials } from '../src/render/textures.js';
 import { roadShape } from '../src/world/roads.js';
+import { CUT, HIDE, isCut, makeBoom, SOFT } from './camera.js';
 import { cadence } from './characters.js';
 import { createFigures, loadModels, portrait } from './figures.js';
 import { applySkin } from './skins.js';
 import { blockBox, cameraRoom } from './walk.js';
+
+// カメラと自分のあいだにある所を、あみ目にすかす。すぐ目の前は消す（camera.js の isCut と同じ所）。
+function seeThrough(material, cut) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.cut = cut;
+    shader.fragmentShader = `uniform vec3 cut;\n${shader.fragmentShader}`.replace('void main() {', `void main() {
+      float cutLength = dot(cut, cut);
+      if (cutLength > 0.0) {
+        vec3 seen = -vViewPosition;
+        float along = dot(seen, cut) / cutLength;
+        bool between = along > 0.0 && length(seen - cut * along) < ${CUT.radius.toFixed(2)};
+        if (along < ${CUT.until.toFixed(2)}) {
+          vec2 dots = mod(floor(gl_FragCoord.xy / 2.0), 4.0);
+          if (length(seen) < ${CUT.near.toFixed(2)} || (between && dots.x + dots.y > 0.5)) discard;
+        }
+      }`);
+  };
+  material.customProgramCacheKey = () => 'see-through';
+}
 
 export function makeView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -21,6 +41,10 @@ export function makeView(canvas) {
   const avatar = { character: null, x: 0, y: 0, z: 0, facing: 0, phase: 0, amount: 0 };
   const materials = makeMaterials();
   const skinReady = applySkin(materials);
+  const cut = { value: new THREE.Vector3() };
+  for (const kind of SOFT) {
+    for (const material of [materials[kind]].flat()) seeThrough(material, cut);
+  }
   const cube = new THREE.BoxGeometry();
   const matrix = new THREE.Matrix4();
   const scale = new THREE.Vector3();
@@ -35,9 +59,8 @@ export function makeView(canvas) {
   let effect;
   let world;
   let width, height, ratio;
-  let pose;
-  let wasFirst = false;
-  let settling = 0;
+  let boom = null;
+  let cutting = false;
   let lastX, lastZ;
 
   function write(mesh, index, { block, turns, box }, lift = 0) {
@@ -117,48 +140,19 @@ export function makeView(canvas) {
     if (!cameraRoom(world, eye, 0.05)) eye.y = player.y + 0.66;
     const forwardX = Math.sin(yaw);
     const forwardZ = -Math.cos(yaw);
-    const place = (back, up) => point.set(eye.x - forwardX * back, eye.y + up, eye.z - forwardZ * back);
-    // back と up の向きへ、ぶつかるまで下がる。
-    const reach = (back, up) => {
-      let free = 0;
-      for (let d = 0.1; d <= 3.3; d += 0.1) {
-        if (!cameraRoom(world, place(back * d, up * d), 0.12)) break;
-        free = d;
-      }
-      return free;
-    };
-    let next = { tilt: pitch, back: 0, up: 0 };
-    if (!first) {
-      let best = 0;
-      // 後ろがふさがっていたら上へ回り、それでもだめなら真上から見下ろす。
-      for (const extra of [0, 0.25, 0.5, 0.75, 1]) {
-        const tilt = Math.max(-1.3, pitch - 0.14 - extra);
-        const free = reach(Math.cos(tilt), -Math.sin(tilt));
-        if (free > best) {
-          best = free;
-          next = { tilt, back: Math.cos(tilt) * free, up: -Math.sin(tilt) * free };
-        }
-        if (best >= 2.2) break;
-      }
-      if (best < 2.2) {
-        const free = Math.min(2.6, reach(0, 1));
-        if (free > best) next = { tilt: -1.2, back: 0, up: free };
-      }
-    }
-    if (!pose || first !== wasFirst) pose = { ...next };
-    wasFirst = first;
-    const ease = 1 - Math.exp(-7 * dt);
-    const shifted = Math.abs(next.back - pose.back) + Math.abs(next.up - pose.up) > 0.6;
-    for (const key of ['tilt', 'back', 'up']) {
-      // 見回しは指にすぐついてくる。場所が大きく変わるときだけ、なめらかに動かす。
-      pose[key] = shifted || settling > 0 ? pose[key] + (next[key] - pose[key]) * ease : next[key];
-    }
-    settling = shifted ? 0.5 : Math.max(0, settling - dt);
-    if (!cameraRoom(world, place(pose.back, pose.up), 0.05)) pose = { ...next };
-    camera.position.copy(place(pose.back, pose.up));
-    direction.set(forwardX * Math.cos(pose.tilt), Math.sin(pose.tilt), forwardZ * Math.cos(pose.tilt));
+    if (!first) boom ??= makeBoom();
+    else boom = null;
+    const { distance: back, tilt } = first
+      ? { distance: 0, tilt: pitch }
+      : boom(world, eye, yaw, pitch, dt);
+    direction.set(forwardX * Math.cos(tilt), Math.sin(tilt), forwardZ * Math.cos(tilt));
+    camera.position.copy(eye).addScaledVector(direction, -back);
     camera.lookAt(aim.copy(camera.position).add(direction));
     camera.updateMatrixWorld();
+    // 自分が見えているときだけ、あいだの木をすかす。
+    cutting = back >= HIDE;
+    if (cutting) cut.value.copy(eye).applyMatrix4(camera.matrixWorldInverse);
+    else cut.value.set(0, 0, 0);
 
     const dx = player.x - (lastX ?? player.x);
     const dz = player.z - (lastZ ?? player.z);
@@ -178,14 +172,14 @@ export function makeView(canvas) {
     avatar.amount += (strength - avatar.amount) * (1 - Math.exp(-10 * dt));
     figureList.length = 0;
     // カメラと自分のあいだに来た住民は、自分が見えなくなるのでかかない。
-    const near = first ? 0.45 : pose.back - 0.3;
+    const near = back < HIDE ? 0.45 : back * Math.cos(tilt) - 0.3;
     for (const resident of residents) {
       const ahead = (resident.x - camera.position.x) * forwardX + (resident.z - camera.position.z) * forwardZ;
       const side = (resident.x - camera.position.x) * forwardZ - (resident.z - camera.position.z) * forwardX;
       if (ahead < near && ahead > -0.5 && Math.abs(side) < 0.55) continue;
       figureList.push(resident);
     }
-    if (!first && Math.hypot(pose.back, pose.up) >= 0.7) figureList.push(avatar);
+    if (back >= HIDE) figureList.push(avatar);
     figures.set(figureList);
     renderer.render(scene, camera);
   }
@@ -198,6 +192,7 @@ export function makeView(canvas) {
     for (const hit of hits) {
       const { block } = hit.object.userData.entries[hit.instanceId];
       if (block.underBridge) continue;
+      if (cutting && SOFT.has(block.kind) && isCut(hit.point, camera.position, eye)) continue;
       hit.object.getMatrixAt(hit.instanceId, matrix);
       const normal = point.copy(hit.face.normal).transformDirection(matrix).toArray().map(Math.round);
       return { block, point: hit.point, normal };
@@ -210,8 +205,8 @@ export function makeView(canvas) {
     sync, render, pick, skinReady, loadModels,
     portrait: (character, thumbnail) => portrait(renderer, character, thumbnail),
     resetCamera() {
-      pose = undefined;
-      settling = avatar.facing = avatar.phase = avatar.amount = 0;
+      boom = null;
+      avatar.facing = avatar.phase = avatar.amount = 0;
       lastX = lastZ = undefined;
     },
   };
