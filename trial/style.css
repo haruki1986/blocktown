@@ -123,15 +123,15 @@ nav i {
 [data-tool="roof"] i { background: #d47258; }
 [data-tool="kilnBrick"] i { background: repeating-linear-gradient(#c46549 0 4px, #ebae8e 4px 5px); }
 #tools.storybook i {
-  background-image: url("./textures/a.webp");
+  background-image: url("./textures/blender.webp");
   background-repeat: no-repeat;
-  background-size: 400% 400%;
+  background-size: 500% 400%;
 }
 .storybook [data-tool="grass"] i { background-position: 0 0; }
-.storybook [data-tool="wall"] i { background-position: 33.333% 33.333%; }
-.storybook [data-tool="window"] i { background-position: 66.667% 33.333%; }
-.storybook [data-tool="roof"] i { background-position: 100% 33.333%; }
-.storybook [data-tool="kilnBrick"] i { background-position: 0 66.667%; }
+.storybook [data-tool="wall"] i { background-position: 0 33.333%; }
+.storybook [data-tool="window"] i { background-position: 25% 33.333%; }
+.storybook [data-tool="roof"] i { background-position: 50% 33.333%; }
+.storybook [data-tool="kilnBrick"] i { background-position: 75% 33.333%; }
 @media (max-width: 460px) {
   nav { grid-template-columns: repeat(4, minmax(56px, 75px)); }
 }

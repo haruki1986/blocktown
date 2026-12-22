@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
 const TILES = [
-  'grass', 'edge', 'soil', 'water',
-  'road', 'wall', 'window', 'roof',
-  'brick', 'trunk', 'leaves', 'rock',
-  'sand', 'door', 'shopWall', 'planks',
+  'grass', 'edge', 'soil', 'water', 'road',
+  'wall', 'window', 'roof', 'brick', 'trunk',
+  'leaves', 'rock', 'sand', 'door', 'shopWall',
+  'planks', 'awning', 'curb', 'parkGrass', 'rockEdge',
 ];
-const SIZE = 128;
+const COLUMNS = 5;
+const SIZE = 192;
 const LINE = [0xff, 0xfd, 0xf4];
 
 function newCanvas(size) {
@@ -29,16 +30,17 @@ function roadLines(source) {
   return canvas;
 }
 
+// Blenderで作った絵柄（models/make-tiles.py）を、ブロックにはる。
 export async function applySkin(materials) {
   const sheet = new Image();
-  sheet.src = new URL('./textures/a.webp', import.meta.url).href;
+  sheet.src = new URL('./textures/blender.webp', import.meta.url).href;
   try {
     await sheet.decode();
   } catch {
     return false;
   }
-  const cell = sheet.naturalWidth / 4;
-  const inset = cell * 0.02;
+  const cell = sheet.naturalWidth / COLUMNS;
+  const inset = 0.5;
 
   const tile = kind => {
     const index = TILES.indexOf(kind);
@@ -46,7 +48,7 @@ export async function applySkin(materials) {
     const context = canvas.getContext('2d');
     context.imageSmoothingQuality = 'high';
     context.drawImage(
-      sheet, (index % 4) * cell + inset, Math.floor(index / 4) * cell + inset,
+      sheet, (index % COLUMNS) * cell + inset, Math.floor(index / COLUMNS) * cell + inset,
       cell - inset * 2, cell - inset * 2, 0, 0, SIZE, SIZE,
     );
     return canvas;
@@ -69,27 +71,25 @@ export async function applySkin(materials) {
   put(materials.window[4], maps.window);
   put(materials.door[4], maps.door);
   put(materials.roof, maps.roof);
-  put(materials.awning, maps.roof);
+  put(materials.awning, maps.awning);
   put(materials.trunk, maps.trunk);
   put(materials.leaves, maps.leaves);
   put(materials.sand, maps.sand);
   put(materials.shopWall, maps.shopWall);
   put(materials.bench, maps.planks);
-  put(materials.parkGrass, maps.grass);
+  put(materials.parkGrass, maps.parkGrass);
   for (const material of materials.kilnBrick) put(material, maps.brick);
 
   put(materials.rock[3], maps.rock);
-  const rockEdge = newCanvas(SIZE);
-  const rockContext = rockEdge.getContext('2d');
-  rockContext.drawImage(maps.rock.image, 0, 0);
-  rockContext.drawImage(maps.grass.image, 0, 0, SIZE, SIZE * 0.2, 0, 0, SIZE, SIZE * 0.2);
-  put(materials.rock[0], toMap(rockEdge));
+  put(materials.rock[0], maps.rockEdge);
 
   const done = new Set();
   for (const [key, faces] of Object.entries(materials)) {
     if (!key.startsWith('road:') || done.has(faces[2])) continue;
     done.add(faces[2]);
-    faces[0].color.set('#8d857b');
+    put(faces[0], maps.curb);
+    faces[0].color.set('#ffffff');
+    faces[0].needsUpdate = true;
     const canvas = newCanvas(SIZE);
     const context = canvas.getContext('2d');
     context.drawImage(maps.road.image, 0, 0);

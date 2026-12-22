@@ -46,25 +46,43 @@ function modelFor(character) {
   return model;
 }
 
-// Blenderの形と動き。使う前に loadModel を待つ。
-const loaded = new Map();
-export async function loadModel(character) {
-  const gltf = await new GLTFLoader().loadAsync(new URL(character.model, import.meta.url).href);
-  loaded.set(character, gltf);
+// Blenderで作った15人の形と動き。読みこめなかったときは、上の丸い部品の形を使う。
+const BOUNDS = new THREE.Sphere(new THREE.Vector3(0, 0.48, 0), 0.65);
+// つえや本を持つ手は、あまりふらない。
+const calmArms = { grandpa: ['upperR', 'foreR'], teacher: ['upperL', 'foreL'] };
+let gltf;
+let settled = false;
+export async function loadModels() {
+  try {
+    gltf = await new GLTFLoader().loadAsync(new URL('./models/people.glb', import.meta.url).href);
+  } finally {
+    settled = true;
+  }
 }
 
 function blenderPerson(character, material) {
-  const { scene: model, animations } = loaded.get(character);
-  const root = new THREE.Group();
+  const model = gltf.scene.clone();
+  const bones = {};
+  const others = [];
+  let mesh;
   model.traverse(node => {
-    if (!node.isMesh) return;
-    node.material = material;
-    node.frustumCulled = false;
+    if (node.isBone) bones[node.name] = node;
+    if (!node.isSkinnedMesh) return;
+    if (node.name === character.id) mesh = node;
+    else others.push(node);
   });
+  for (const other of others) other.removeFromParent();
+  mesh.bind(new THREE.Skeleton(
+    mesh.skeleton.bones.map(({ name }) => bones[name]), mesh.skeleton.boneInverses,
+  ), mesh.bindMatrix);
+  mesh.material = material;
+  mesh.boundingSphere = BOUNDS.clone();
+  const root = new THREE.Group();
   root.add(model);
+  const calm = (calmArms[character.id] ?? []).map(name => [bones[name], bones[name].quaternion.clone()]);
   const mixer = new THREE.AnimationMixer(model);
   const [walk, idle] = ['walk', 'idle'].map(name => {
-    const action = mixer.clipAction(THREE.AnimationClip.findByName(animations, name));
+    const action = mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name));
     action.play();
     return action;
   });
@@ -75,8 +93,9 @@ function blenderPerson(character, material) {
     walk.setEffectiveWeight(amount);
     idle.setEffectiveWeight(1 - amount);
     mixer.update(0);
+    for (const [bone, rest] of calm) bone.quaternion.slerp(rest, 0.8);
   };
-  return { root, pose };
+  return { root, pose, skeleton: mesh.skeleton };
 }
 
 export function createFigures(scene) {
@@ -88,8 +107,9 @@ export function createFigures(scene) {
 
   function personFor(character) {
     if (people.has(character)) return people.get(character);
-    if (character.model) {
+    if (gltf) {
       const person = blenderPerson(character, material);
+      person.root.scale.setScalar(character.scale);
       scene.add(person.root);
       people.set(character, person);
       return person;
@@ -110,6 +130,7 @@ export function createFigures(scene) {
   }
 
   function set(list) {
+    if (!settled) return;
     for (const { root } of people.values()) root.visible = false;
     for (const { character, x, y, z, facing, phase, amount } of list) {
       const { root, joints, pose } = personFor(character);
@@ -130,9 +151,12 @@ export function createFigures(scene) {
   }
 
   function dispose() {
-    for (const [character, { root }] of people) {
+    for (const [character, { root, skeleton }] of people) {
       scene.remove(root);
-      if (character.model) continue;
+      if (skeleton) {
+        skeleton.dispose();
+        continue;
+      }
       for (const geometry of modelFor(character).values()) geometry.dispose();
     }
     people.clear();

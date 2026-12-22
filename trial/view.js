@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeMaterials } from '../src/render/textures.js';
 import { roadShape } from '../src/world/roads.js';
 import { cadence } from './characters.js';
-import { createFigures, loadModel, portrait } from './figures.js';
+import { createFigures, loadModels, portrait } from './figures.js';
 import { applySkin } from './skins.js';
 import { blockBox, cameraRoom } from './walk.js';
 
@@ -207,7 +207,7 @@ export function makeView(canvas) {
 
   canvas.addEventListener('webglcontextlost', event => event.preventDefault());
   return {
-    sync, render, pick, skinReady, loadModel,
+    sync, render, pick, skinReady, loadModels,
     portrait: (character, thumbnail) => portrait(renderer, character, thumbnail),
     resetCamera() {
       pose = undefined;

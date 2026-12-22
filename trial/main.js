@@ -1,4 +1,4 @@
-import { blenderHero, heroes } from './characters.js';
+import { heroes } from './characters.js';
 import { makeTown, makeResidents, RESIDENT_HEIGHT, RESIDENT_RADIUS, spawn } from './town.js';
 import { makeView } from './view.js';
 import { blockBox, overlaps, walk } from './walk.js';
@@ -46,10 +46,16 @@ function play(view) {
       }
     });
     choices.append(button);
-    view.portrait(hero, thumbnail);
   }
+  // 15人の形を読みこんでから、えらぶ画面に絵を出す。
   heroes.forEach(addChoice);
-  view.loadModel(blenderHero).then(() => addChoice(blenderHero)).catch(console.warn);
+  const start = $('start');
+  start.disabled = true;
+  Promise.allSettled([view.loadModels().catch(console.warn), view.skinReady]).then(() => {
+    heroes.forEach((hero, i) => view.portrait(hero, choices.children[i].firstElementChild));
+    start.disabled = false;
+    start.textContent = 'はじめる';
+  });
   view.skinReady.then(applied => {
     if (applied) $('tools').classList.add('storybook');
   }).catch(console.warn);
@@ -82,7 +88,7 @@ function play(view) {
     clearInput();
     goal = null;
     resetLabel();
-    $('start').textContent = continuing ? 'つづける' : 'はじめる';
+    start.textContent = start.disabled ? 'よみこみ中…' : continuing ? 'つづける' : 'はじめる';
     intro.showModal();
   }
 

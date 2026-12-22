@@ -157,11 +157,6 @@ export const heroes = [
   }),
 ];
 
-// Blenderで作った試作。見比べるために、読みこめたときだけ選べる。
-export const blenderHero = {
-  id: 'helmet-blender', label: 'Blender', scale: 1, parts: [], model: './models/helmet.glb',
-};
-
 export const residents = [
   figure('baker', 'パンやさん', { lower: '#7d5038', shin: '#7d5038', brows: '#7d4529' }, kit => {
     const { box, ball } = kit;
