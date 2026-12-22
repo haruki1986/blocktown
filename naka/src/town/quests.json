@@ -1,0 +1,1361 @@
+[
+  {
+    "id": "q1-01",
+    "level": 1,
+    "text": "森の 近くに {製|せい}{材|ざい}所を たてて、道で 家と つないでね。",
+    "goal": "{製|せい}{材|ざい}所を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "sawmill",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q1-02",
+    "level": 1,
+    "text": "家を あと1けん たてて ほしいな。となりに だれか 住んで ほしいの。",
+    "goal": "家を 2けんに する",
+    "condition": {
+      "type": "count",
+      "target": "house",
+      "n": 2
+    }
+  },
+  {
+    "id": "q1-03",
+    "level": 1,
+    "text": "木{材|ざい}が たまったら、いろんな ものが 作れるよ。",
+    "goal": "木{材|ざい}を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "wood",
+      "n": 10
+    }
+  },
+  {
+    "id": "q1-04",
+    "level": 1,
+    "text": "木{材|ざい}を とどけて くれる？ いすを 作りたいの。",
+    "goal": "木{材|ざい}を 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "wood",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q1-05",
+    "level": 1,
+    "text": "となりの 家まで、道で つないで ほしいな。",
+    "goal": "自分の 家と ほかの 家を 道で つなぐ",
+    "condition": {
+      "type": "connected",
+      "target": "house"
+    }
+  },
+  {
+    "id": "q2-01",
+    "level": 2,
+    "text": "ねん土を かまどで やくと、れんがに なるんだって！",
+    "goal": "かまどで れんがを 1こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "brick",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q2-02",
+    "level": 2,
+    "text": "岩山の 近くに 石切り場を たてて、石を とどけて ほしいな。",
+    "goal": "石切り場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "quarry",
+      "n": 1
+    }
+  },
+  {
+    "id": "q2-03",
+    "level": 2,
+    "text": "川の そばの ねん土を ほって、とどけて ほしいな。",
+    "goal": "ねん土ほり場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "claypit",
+      "n": 1
+    }
+  },
+  {
+    "id": "q2-04",
+    "level": 2,
+    "text": "買いものに 行く お店が ほしいな。",
+    "goal": "お店を 1つ たてる",
+    "condition": {
+      "type": "count",
+      "target": "shop",
+      "n": 1
+    }
+  },
+  {
+    "id": "q2-05",
+    "level": 2,
+    "text": "れんがで 花だんを 作りたいの。れんがを とどけて！",
+    "goal": "れんがを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "brick",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q2-06",
+    "level": 2,
+    "text": "家族が ふえたから、家を ふやして ほしいな。",
+    "goal": "家を 4けんに する",
+    "condition": {
+      "type": "count",
+      "target": "house",
+      "n": 4
+    }
+  },
+  {
+    "id": "q3-01",
+    "level": 3,
+    "text": "ガラスと 木{材|ざい}を 合わせると、まどが 作れるよ。",
+    "goal": "作業台で まどを 1こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "window",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q3-02",
+    "level": 3,
+    "text": "川岸の {砂|すな}を ほって、とどけて ほしいな。",
+    "goal": "{砂|すな}ほり場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "sandpit",
+      "n": 1
+    }
+  },
+  {
+    "id": "q3-03",
+    "level": 3,
+    "text": "{砂|すな}を かまどで やくと、ガラスに なるよ。ふしぎだね！",
+    "goal": "ガラスを 3こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "glass",
+      "n": 3
+    }
+  },
+  {
+    "id": "q3-04",
+    "level": 3,
+    "text": "子どもが あそべる 公園が ほしいな。",
+    "goal": "公園を 1つ たてる",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 1
+    }
+  },
+  {
+    "id": "q3-05",
+    "level": 3,
+    "text": "広がった 土地に 石だたみを 作りたいの。石を とどけて！",
+    "goal": "石を 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "stone",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q3-06",
+    "level": 3,
+    "text": "広がった 土地に、住む 人を よぼう！",
+    "goal": "人口を 15人に する",
+    "condition": {
+      "type": "population",
+      "n": 15
+    }
+  },
+  {
+    "id": "q4-01",
+    "level": 4,
+    "text": "子どもたちが 勉強できる 学校を たてて ほしいな。",
+    "goal": "学校を 1つ たてる",
+    "condition": {
+      "type": "count",
+      "target": "school",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q4-02",
+    "level": 4,
+    "text": "まどの ある 高い ビルで はたらきたいな。",
+    "goal": "ビルを 1つ たてる",
+    "condition": {
+      "type": "count",
+      "target": "tower",
+      "n": 1
+    }
+  },
+  {
+    "id": "q4-03",
+    "level": 4,
+    "text": "新しい 家に まどを つけたいの。まどを とどけて！",
+    "goal": "まどを 3こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "window",
+      "n": 3,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q4-04",
+    "level": 4,
+    "text": "学校が 家の 近くに あると、毎朝 楽だな。",
+    "goal": "家の 近くに 学校を 1つ",
+    "condition": {
+      "type": "near",
+      "target": "school",
+      "radius": 6,
+      "n": 1
+    }
+  },
+  {
+    "id": "q4-05",
+    "level": 4,
+    "text": "れんがの まちに したいな。れんがを たくさん 作ろう。",
+    "goal": "れんがを 15こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "brick",
+      "n": 15
+    }
+  },
+  {
+    "id": "q4-06",
+    "level": 4,
+    "text": "お店まで、道で 行けるように して ほしいな。",
+    "goal": "自分の 家と お店を 道で つなぐ",
+    "condition": {
+      "type": "connected",
+      "target": "shop"
+    }
+  },
+  {
+    "id": "q5-01",
+    "level": 5,
+    "text": "にぎやかな まちに なって きたね。もっと 人を よぼう！",
+    "goal": "人口を 25人に する",
+    "condition": {
+      "type": "population",
+      "n": 25
+    },
+    "required": true
+  },
+  {
+    "id": "q5-02",
+    "level": 5,
+    "text": "お店が ふえると、えらべて 楽しいね。",
+    "goal": "お店を 3つに する",
+    "condition": {
+      "type": "count",
+      "target": "shop",
+      "n": 3
+    }
+  },
+  {
+    "id": "q5-03",
+    "level": 5,
+    "text": "公園が 2つ あったら、毎日 ちがう 所で あそべるね。",
+    "goal": "公園を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 2
+    }
+  },
+  {
+    "id": "q5-04",
+    "level": 5,
+    "text": "ガラスで 温室を 作りたいの。ガラスを とどけて！",
+    "goal": "ガラスを 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "glass",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q5-05",
+    "level": 5,
+    "text": "はたらく 場所を ふやしたいな。ビルを もう 1つ！",
+    "goal": "ビルを 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "tower",
+      "n": 2
+    }
+  },
+  {
+    "id": "q5-06",
+    "level": 5,
+    "text": "家の まわりに 木を うえて、すずしく しよう。",
+    "goal": "家の 近くに 木を 3本",
+    "condition": {
+      "type": "near",
+      "target": "tree",
+      "radius": 3,
+      "n": 3
+    }
+  },
+  {
+    "id": "q5-07",
+    "level": 5,
+    "text": "まちじゅうを 道で つなごう！",
+    "goal": "道を 40マスに する",
+    "condition": {
+      "type": "count",
+      "target": "road",
+      "n": 40
+    }
+  },
+  {
+    "id": "q6-01",
+    "level": 6,
+    "text": "畑に ★が 出たら、タップして とって みてね。おまけが もらえるよ！",
+    "goal": "畑の ★を 1回 とる",
+    "condition": {
+      "type": "harvest",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q6-02",
+    "level": 6,
+    "text": "水の 近くの 畑は、小麦が よく 育つんだって。",
+    "goal": "畑を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "farm",
+      "n": 1
+    }
+  },
+  {
+    "id": "q6-03",
+    "level": 6,
+    "text": "川の そばに {漁|ぎょ}港を 作って、魚を とどけて ほしいな。",
+    "goal": "{漁|ぎょ}港を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "fishport",
+      "n": 1
+    }
+  },
+  {
+    "id": "q6-04",
+    "level": 6,
+    "text": "やさいの スープを 作りたいの。やさいを とどけて！",
+    "goal": "やさいを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "vegetable",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q6-05",
+    "level": 6,
+    "text": "小麦を たくさん ためて おこう。パンの もとに なるよ。",
+    "goal": "小麦を 20こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "wheat",
+      "n": 20
+    }
+  },
+  {
+    "id": "q6-06",
+    "level": 6,
+    "text": "魚を ためて、みんなで 食べよう！",
+    "goal": "魚を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "fish",
+      "n": 10
+    }
+  },
+  {
+    "id": "q6-07",
+    "level": 6,
+    "text": "畑が 2つ あったら、もっと たくさん とれるね。",
+    "goal": "畑を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "farm",
+      "n": 2
+    }
+  },
+  {
+    "id": "q7-01",
+    "level": 7,
+    "text": "小麦を かまどで やくと、パンに なるよ。",
+    "goal": "かまどで パンを 1こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "bread",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q7-02",
+    "level": 7,
+    "text": "牛と にわとりの いる {牧|ぼく}場が ほしいな。",
+    "goal": "{牧|ぼく}場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "ranch",
+      "n": 1
+    }
+  },
+  {
+    "id": "q7-03",
+    "level": 7,
+    "text": "{牧|ぼく}場の ★も とって みよう！",
+    "goal": "★を あわせて 3回 とる",
+    "condition": {
+      "type": "harvest",
+      "n": 3
+    }
+  },
+  {
+    "id": "q7-04",
+    "level": 7,
+    "text": "朝ごはんの たまごを とどけて くれる？",
+    "goal": "たまごを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "egg",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q7-05",
+    "level": 7,
+    "text": "ミルクを ためて おこう。",
+    "goal": "ミルクを 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "milk",
+      "n": 10
+    }
+  },
+  {
+    "id": "q7-06",
+    "level": 7,
+    "text": "パンを たくさん やいて、お店に ならべたいな。",
+    "goal": "パンを 5こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "bread",
+      "n": 5
+    }
+  },
+  {
+    "id": "q7-07",
+    "level": 7,
+    "text": "食べものが あると、引っこして くる 人が ふえるよ。",
+    "goal": "人口を 35人に する",
+    "condition": {
+      "type": "population",
+      "n": 35
+    }
+  },
+  {
+    "id": "q8-01",
+    "level": 8,
+    "text": "花の 近くに {養蜂|ようほう}場を 作ると、はちみつが ふえるよ。",
+    "goal": "はちみつを 5こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "honey",
+      "n": 5
+    },
+    "required": true
+  },
+  {
+    "id": "q8-02",
+    "level": 8,
+    "text": "くだものの なる {果樹|かじゅ}園が ほしいな。",
+    "goal": "{果樹|かじゅ}園を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "orchard",
+      "n": 1
+    }
+  },
+  {
+    "id": "q8-03",
+    "level": 8,
+    "text": "家の まわりに 花を うえて、きれいに しよう。",
+    "goal": "家の 近くに 花を 5こ",
+    "condition": {
+      "type": "near",
+      "target": "flower",
+      "radius": 3,
+      "n": 5
+    }
+  },
+  {
+    "id": "q8-04",
+    "level": 8,
+    "text": "くだもので ジュースを 作りたいの。くだものを とどけて！",
+    "goal": "くだものを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "fruit",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q8-05",
+    "level": 8,
+    "text": "海の 魚も とりたいな。{漁|ぎょ}港を もう 1つ！",
+    "goal": "{漁|ぎょ}港を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "fishport",
+      "n": 2
+    }
+  },
+  {
+    "id": "q8-06",
+    "level": 8,
+    "text": "はちみつパンを 作りたいの。パンを とどけて！",
+    "goal": "パンを 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "bread",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q8-07",
+    "level": 8,
+    "text": "広い まちに なったね。もっと 人を よぼう！",
+    "goal": "人口を 45人に する",
+    "condition": {
+      "type": "population",
+      "n": 45
+    }
+  },
+  {
+    "id": "q8-08",
+    "level": 8,
+    "text": "★を たくさん とって、まちを ゆたかに しよう！",
+    "goal": "★を あわせて 10回 とる",
+    "condition": {
+      "type": "harvest",
+      "n": 10
+    }
+  },
+  {
+    "id": "q9-01",
+    "level": 9,
+    "text": "岩山を ほると、化石が 見つかるかも！ ほる 道具で 岩を おして みてね。",
+    "goal": "化石を 1つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q9-02",
+    "level": 9,
+    "text": "岩山を ほって、石を 集めて ほしいな。",
+    "goal": "岩を 10こ ほる",
+    "condition": {
+      "type": "dug",
+      "n": 10
+    }
+  },
+  {
+    "id": "q9-03",
+    "level": 9,
+    "text": "鉄の 石を 見たいな。ほると 出て くるよ。",
+    "goal": "鉄の 石を 3こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "ironore",
+      "n": 3
+    }
+  },
+  {
+    "id": "q9-04",
+    "level": 9,
+    "text": "はっけん ずかんを うめよう！",
+    "goal": "化石や 石を 3つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 3
+    }
+  },
+  {
+    "id": "q9-05",
+    "level": 9,
+    "text": "石の かべを 作りたいの。石を とどけて！",
+    "goal": "石を 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "stone",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q9-06",
+    "level": 9,
+    "text": "もっと ほって、大むかしの なぞを しらべよう。",
+    "goal": "岩を 20こ ほる",
+    "condition": {
+      "type": "dug",
+      "n": 20
+    }
+  },
+  {
+    "id": "q9-07",
+    "level": 9,
+    "text": "見つけた 化石を みんなに 見せる 公園が ほしいな。",
+    "goal": "公園を 3つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 3
+    }
+  },
+  {
+    "id": "q10-01",
+    "level": 10,
+    "text": "鉄の 石を かまどで やくと、鉄が とり出せるよ。",
+    "goal": "かまどで 鉄を 1こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "iron",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q10-02",
+    "level": 10,
+    "text": "岩山の そばに こう山を 作って、鉄の 石を とどけて ほしいな。",
+    "goal": "こう山を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "mine",
+      "n": 1
+    }
+  },
+  {
+    "id": "q10-03",
+    "level": 10,
+    "text": "鉄と 木で、じょうぶな 道具が 作れるよ。",
+    "goal": "道具を 2こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "tool",
+      "n": 2
+    }
+  },
+  {
+    "id": "q10-04",
+    "level": 10,
+    "text": "はさみを 作りたいの。鉄を とどけて くれる？",
+    "goal": "鉄を 3こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 3,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q10-05",
+    "level": 10,
+    "text": "鉄を たくさん ためて おこう。工場に いるよ。",
+    "goal": "鉄を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 10
+    }
+  },
+  {
+    "id": "q10-06",
+    "level": 10,
+    "text": "ずかんの なかまを ふやそう！",
+    "goal": "化石や 石を 5つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 5
+    }
+  },
+  {
+    "id": "q10-07",
+    "level": 10,
+    "text": "まちの 人を もっと ふやそう！",
+    "goal": "人口を 50人に する",
+    "condition": {
+      "type": "population",
+      "n": 50
+    }
+  },
+  {
+    "id": "q11-01",
+    "level": 11,
+    "text": "れんが工場を 道で つなぐと、自動で れんがを 作って くれるよ。",
+    "goal": "れんが工場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "brickworks",
+      "n": 1
+    },
+    "required": true
+  },
+  {
+    "id": "q11-02",
+    "level": 11,
+    "text": "ガラス工場が あると、まどが たくさん 作れるね。",
+    "goal": "ガラス工場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "glassworks",
+      "n": 1
+    }
+  },
+  {
+    "id": "q11-03",
+    "level": 11,
+    "text": "パン工場で、まちの みんなの パンを やこう！",
+    "goal": "パン工場を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "bakery",
+      "n": 1
+    }
+  },
+  {
+    "id": "q11-04",
+    "level": 11,
+    "text": "大きな れんがの 家を たてたいの。れんがを とどけて！",
+    "goal": "れんがを 20こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "brick",
+      "n": 20,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q11-05",
+    "level": 11,
+    "text": "工場で れんがを たくさん 作ろう。",
+    "goal": "れんがを あわせて 50こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "brick",
+      "n": 50
+    }
+  },
+  {
+    "id": "q11-06",
+    "level": 11,
+    "text": "パンを たくさん 作って、お店に ならべよう。",
+    "goal": "パンを あわせて 20こ 作る",
+    "condition": {
+      "type": "made",
+      "item": "bread",
+      "n": 20
+    }
+  },
+  {
+    "id": "q11-07",
+    "level": 11,
+    "text": "道具を そろえて おこう。",
+    "goal": "道具を 5こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "tool",
+      "n": 5
+    }
+  },
+  {
+    "id": "q11-08",
+    "level": 11,
+    "text": "ずかんを 半分 うめよう！",
+    "goal": "化石や 石を 7つ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 7
+    }
+  },
+  {
+    "id": "q12-01",
+    "level": 12,
+    "text": "海の 水を お日さまで かわかすと、{塩|しお}が とれるよ。",
+    "goal": "{塩|しお}を 10こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "salt",
+      "n": 10
+    },
+    "required": true
+  },
+  {
+    "id": "q12-02",
+    "level": 12,
+    "text": "水の そばに {塩田|えんでん}を 作って ほしいな。",
+    "goal": "{塩田|えんでん}を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "saltpan",
+      "n": 1
+    }
+  },
+  {
+    "id": "q12-03",
+    "level": 12,
+    "text": "広がった 土地の 岩山も ほって みよう。",
+    "goal": "岩を あわせて 30こ ほる",
+    "condition": {
+      "type": "dug",
+      "n": 30
+    }
+  },
+  {
+    "id": "q12-04",
+    "level": 12,
+    "text": "おにぎりを 作りたいの。{塩|しお}を とどけて！",
+    "goal": "{塩|しお}を 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "salt",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q12-05",
+    "level": 12,
+    "text": "ずかんを ぜんぶ うめられるかな？",
+    "goal": "化石や 石を 10こ 見つける",
+    "condition": {
+      "type": "found",
+      "n": 10
+    }
+  },
+  {
+    "id": "q12-06",
+    "level": 12,
+    "text": "とても 大きな まちに なったね！",
+    "goal": "人口を 60人に する",
+    "condition": {
+      "type": "population",
+      "n": 60
+    }
+  },
+  {
+    "id": "q12-07",
+    "level": 12,
+    "text": "ビルが ならぶ まちに したいな。",
+    "goal": "ビルを 5つに する",
+    "condition": {
+      "type": "count",
+      "target": "tower",
+      "n": 5
+    }
+  },
+  {
+    "id": "q12-08",
+    "level": 12,
+    "text": "学校を もう 1つ たてて ほしいな。",
+    "goal": "学校を 2つに する",
+    "condition": {
+      "type": "count",
+      "target": "school",
+      "n": 2
+    }
+  },
+  {
+    "id": "q13-01",
+    "level": 13,
+    "text": "まちの ゴミが ふえて こまって いるの。上の 🗑 を おすと、どうして ふえたか わかるよ。",
+    "goal": "ゴミを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 30
+    },
+    "required": true
+  },
+  {
+    "id": "q13-02",
+    "level": 13,
+    "text": "家の 近くに ゴミばこが あると たすかるな。",
+    "goal": "ゴミばこを 3つ おく",
+    "condition": {
+      "type": "count",
+      "target": "gomibako",
+      "n": 3
+    }
+  },
+  {
+    "id": "q13-03",
+    "level": 13,
+    "text": "ゴミを あつめる ところが ほしいな。道で つないでね。",
+    "goal": "ゴミ{収集所|しゅうしゅうじょ}を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "collection",
+      "n": 1
+    }
+  },
+  {
+    "id": "q13-04",
+    "level": 13,
+    "text": "ゴミの 中から また つかえる ものを とり出せるんだって！",
+    "goal": "リサイクルセンターを 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "recycle",
+      "n": 1
+    }
+  },
+  {
+    "id": "q13-05",
+    "level": 13,
+    "text": "ゴミばこを 作る 板が ほしいの。{木材|もくざい}を とどけて！",
+    "goal": "{木材|もくざい}を 20こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "wood",
+      "n": 20,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q13-06",
+    "level": 13,
+    "text": "リサイクルで できた ガラスを ためて みよう。",
+    "goal": "ガラスを 20こ ためる",
+    "condition": {
+      "type": "have",
+      "item": "glass",
+      "n": 20
+    }
+  },
+  {
+    "id": "q13-07",
+    "level": 13,
+    "text": "きれいな まちに 人が あつまって きたね！",
+    "goal": "人口を 65人に する",
+    "condition": {
+      "type": "population",
+      "n": 65
+    }
+  },
+  {
+    "id": "q14-01",
+    "level": 14,
+    "text": "道が こんで いて、なかなか 前に すすめないよ。上の 🚗 を おして みてね。",
+    "goal": "道の こみぐあいを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "traffic",
+      "below": 30
+    },
+    "required": true
+  },
+  {
+    "id": "q14-02",
+    "level": 14,
+    "text": "バスが あれば、車に のる 人が へるね。",
+    "goal": "バスていを 2つ おく",
+    "condition": {
+      "type": "count",
+      "target": "busstop",
+      "n": 2
+    }
+  },
+  {
+    "id": "q14-03",
+    "level": 14,
+    "text": "{交差点|こうさてん}に しんごうが あると あんしんだね。",
+    "goal": "しんごうを 2つ おく",
+    "condition": {
+      "type": "count",
+      "target": "signal",
+      "n": 2
+    }
+  },
+  {
+    "id": "q14-04",
+    "level": 14,
+    "text": "道を 2列に して、ひろい 道に しよう。",
+    "goal": "道を 80こに する",
+    "condition": {
+      "type": "count",
+      "target": "road",
+      "n": 80
+    }
+  },
+  {
+    "id": "q14-05",
+    "level": 14,
+    "text": "しんごうを 作るのに 鉄が いるの。とどけて くれる？",
+    "goal": "鉄を 5こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 5,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q14-06",
+    "level": 14,
+    "text": "ゴミも 道も すっきり した まちに したいな。",
+    "goal": "ゴミを 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 20
+    }
+  },
+  {
+    "id": "q14-07",
+    "level": 14,
+    "text": "お店が ふえると まちが にぎやかに なるね。",
+    "goal": "お店を 6つに する",
+    "condition": {
+      "type": "count",
+      "target": "shop",
+      "n": 6
+    }
+  },
+  {
+    "id": "q15-01",
+    "level": 15,
+    "required": true,
+    "text": "大雨が ふると、川の 水が あふれるかも。上の 🌊 を おして みてね。",
+    "goal": "大雨の あと、水に つかった たてものを 2つ いかに する",
+    "condition": {
+      "type": "flooded",
+      "most": 2
+    }
+  },
+  {
+    "id": "q15-02",
+    "level": 15,
+    "text": "川ぞいに {堤防|ていぼう}を たてて、水を せき止めよう。",
+    "goal": "{堤防|ていぼう}を 10こ たてる",
+    "condition": {
+      "type": "count",
+      "target": "levee",
+      "n": 10
+    }
+  },
+  {
+    "id": "q15-03",
+    "level": 15,
+    "text": "水を ためる 場所が あると、あふれにくく なるよ。",
+    "goal": "遊水地を 1つ たてる",
+    "condition": {
+      "type": "count",
+      "target": "pond",
+      "n": 1
+    }
+  },
+  {
+    "id": "q15-04",
+    "level": 15,
+    "text": "台風の 風から 家を 守る 木を うえよう。",
+    "goal": "木を 20本に する",
+    "condition": {
+      "type": "count",
+      "target": "tree",
+      "n": 20
+    }
+  },
+  {
+    "id": "q15-05",
+    "level": 15,
+    "text": "{堤防|ていぼう}を 作るのに 石が いるの。とどけて くれる？",
+    "goal": "石を 20こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "stone",
+      "n": 20,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q15-06",
+    "level": 15,
+    "text": "大雨の あぶなさを へらして、あんしんして くらしたいな。",
+    "goal": "大雨の あぶなさを 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "flood",
+      "below": 20
+    }
+  },
+  {
+    "id": "q15-07",
+    "level": 15,
+    "text": "あたらしい 家を たてて、まちを 大きく しよう。",
+    "goal": "人口を 70人に する",
+    "condition": {
+      "type": "population",
+      "n": 70
+    }
+  },
+  {
+    "id": "q16-01",
+    "level": 16,
+    "required": true,
+    "text": "かぜを ひく 人が ふえて いるみたい。上の 🤧 を おして みてね。",
+    "goal": "病気を 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "sick",
+      "below": 30
+    }
+  },
+  {
+    "id": "q16-02",
+    "level": 16,
+    "text": "けがや 病気を みて もらえる 場所が ほしいな。",
+    "goal": "病院を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "hospital",
+      "n": 1
+    }
+  },
+  {
+    "id": "q16-03",
+    "level": 16,
+    "text": "きれいな 水が のみたいな。",
+    "goal": "{浄水場|じょうすいじょう}を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "purifier",
+      "n": 1
+    }
+  },
+  {
+    "id": "q16-04",
+    "level": 16,
+    "text": "公園で 体を うごかすと 元気に なるよ。",
+    "goal": "公園を 5つに する",
+    "condition": {
+      "type": "count",
+      "target": "park",
+      "n": 5
+    }
+  },
+  {
+    "id": "q16-05",
+    "level": 16,
+    "text": "病院の まどに ガラスが いるの。とどけて くれる？",
+    "goal": "ガラスを 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "glass",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q16-06",
+    "level": 16,
+    "text": "ゴミが 少ないと、病気も へるんだって。",
+    "goal": "ゴミを 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 20
+    }
+  },
+  {
+    "id": "q16-07",
+    "level": 16,
+    "text": "やきたての パンを みんなに くばりたいな。",
+    "goal": "パンを 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "bread",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q17-01",
+    "level": 17,
+    "required": true,
+    "text": "電気が たりなくて、まちの あかりが つかないよ。上の ⚡ を おして みてね。",
+    "goal": "電気の たりない 分を 0に する",
+    "condition": {
+      "type": "metric",
+      "name": "power",
+      "below": 1
+    }
+  },
+  {
+    "id": "q17-02",
+    "level": 17,
+    "text": "お日さまの 光で 電気を 作ろう。",
+    "goal": "太陽光パネルを 4つ 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "solar",
+      "n": 4
+    }
+  },
+  {
+    "id": "q17-03",
+    "level": 17,
+    "text": "風が 強い 高い ところに 風車を たてよう。",
+    "goal": "風車を 2つ 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "windmill",
+      "n": 2
+    }
+  },
+  {
+    "id": "q17-04",
+    "level": 17,
+    "text": "火力発電所が あれば、雨の 日も あんしんだね。",
+    "goal": "火力発電所を 道で つなぐ",
+    "condition": {
+      "type": "working",
+      "target": "thermal",
+      "n": 1
+    }
+  },
+  {
+    "id": "q17-05",
+    "level": 17,
+    "text": "風車の はねを 作るのに 鉄が いるの。とどけて くれる？",
+    "goal": "鉄を 10こ とどける",
+    "condition": {
+      "type": "have",
+      "item": "iron",
+      "n": 10,
+      "deliver": true
+    }
+  },
+  {
+    "id": "q17-06",
+    "level": 17,
+    "text": "電気を 作っても、けむりで ゴミが ふえないように したいな。",
+    "goal": "ゴミを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 30
+    }
+  },
+  {
+    "id": "q17-07",
+    "level": 17,
+    "text": "みんなが 元気な まちに したいな。",
+    "goal": "病気を 20より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "sick",
+      "below": 20
+    }
+  },
+  {
+    "id": "r-trash",
+    "recur": "trash",
+    "text": "また ゴミが ふえて きたよ。ゴミばこや {収集所|しゅうしゅうじょ}を ふやして みようか。",
+    "goal": "ゴミを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "trash",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-traffic",
+    "recur": "traffic",
+    "text": "また 道が こんで きたよ。バスていや ひろい 道で なんとか できるかな？",
+    "goal": "道の こみぐあいを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "traffic",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-flood",
+    "recur": "flood",
+    "text": "また 大雨の あぶなさが ふえて きたよ。{堤防|ていぼう}や 遊水地を 見なおして みようか。",
+    "goal": "大雨の あぶなさを 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "flood",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-sick",
+    "recur": "sick",
+    "text": "また 病気の 人が ふえて きたよ。病院や 公園を 見なおして みようか。",
+    "goal": "病気を 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "sick",
+      "below": 30
+    }
+  },
+  {
+    "id": "r-power",
+    "recur": "power",
+    "text": "また 電気が たりなく なって きたよ。天気が わるい 日の ことも 考えて みようか。",
+    "goal": "電気の たりない 分を 30より 下げる",
+    "condition": {
+      "type": "metric",
+      "name": "power",
+      "below": 30
+    }
+  }
+]

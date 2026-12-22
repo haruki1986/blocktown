@@ -1,0 +1,83 @@
+{
+  "sawmill": { "name": "{製材所|せいざいじょ}", "level": 1, "cost": { "money": 20 }, "near": { "kind": "tree", "radius": 3 }, "produce": { "wood": 2 } },
+  "quarry": { "name": "石切り場", "level": 2, "cost": { "money": 30 }, "near": { "kind": "rock", "radius": 3 }, "produce": { "stone": 2 } },
+  "claypit": { "name": "ねん土ほり場", "level": 2, "cost": { "money": 30 }, "near": { "kind": "water", "radius": 3 }, "produce": { "clay": 2 } },
+  "kiln": { "name": "かまど", "level": 2, "cost": { "money": 40, "stone": 5 }, "station": true },
+  "shop": { "name": "お店", "level": 2, "cost": { "money": 30, "wood": 5, "brick": 3 } },
+  "sandpit": { "name": "{砂|すな}ほり場", "level": 3, "cost": { "money": 30 }, "near": { "kind": "sand", "radius": 3 }, "produce": { "sand": 2 } },
+  "workbench": { "name": "作業台", "level": 3, "cost": { "money": 20, "wood": 5 }, "station": true },
+  "park": { "name": "公園", "level": 3, "cost": { "money": 20, "wood": 3, "stone": 5 } },
+  "tower": { "name": "ビル", "level": 4, "cost": { "money": 60, "stone": 8, "glass": 4, "window": 2 } },
+  "school": { "name": "学校", "level": 4, "cost": { "money": 80, "wood": 10, "brick": 8, "window": 4 } },
+  "farm": {
+    "name": "畑", "level": 6, "cost": { "money": 30, "wood": 5 }, "produce": { "wheat": 2, "vegetable": 1 },
+    "bonusNear": { "kind": "water", "radius": 3, "extra": { "wheat": 1 } },
+    "harvest": { "seconds": 60, "bonus": { "wheat": 3, "vegetable": 2 } }
+  },
+  "fishport": {
+    "name": "{漁港|ぎょこう}", "level": 6, "cost": { "money": 40, "wood": 8, "stone": 4 },
+    "near": { "kind": "water", "radius": 1 }, "produce": { "fish": 2 }
+  },
+  "ranch": {
+    "name": "{牧場|ぼくじょう}", "level": 7, "cost": { "money": 50, "wood": 10 }, "produce": { "milk": 1, "egg": 1 },
+    "feed": { "in": { "wheat": 1 }, "extra": { "milk": 1, "egg": 1 } },
+    "harvest": { "seconds": 60, "bonus": { "milk": 2, "egg": 2 } }
+  },
+  "orchard": {
+    "name": "{果樹園|かじゅえん}", "level": 8, "cost": { "money": 40, "wood": 5 }, "produce": { "fruit": 2 },
+    "harvest": { "seconds": 60, "bonus": { "fruit": 3 } }
+  },
+  "apiary": {
+    "name": "{養蜂場|ようほうじょう}", "level": 8, "cost": { "money": 40, "wood": 6 }, "produce": { "honey": 1 },
+    "flowers": { "radius": 4, "per": 3, "max": 3, "extra": { "honey": 1 } }
+  },
+  "flower": { "name": "花", "level": 8, "cost": {} },
+  "mine": {
+    "name": "こう山", "level": 10, "cost": { "money": 60, "wood": 10, "stone": 10 },
+    "near": { "kind": "rock", "radius": 1 }, "produce": { "ironore": 1 }
+  },
+  "brickworks": { "name": "れんが工場", "level": 11, "cost": { "money": 100, "brick": 10, "iron": 5, "tool": 2 }, "auto": "brick" },
+  "glassworks": { "name": "ガラス工場", "level": 11, "cost": { "money": 100, "brick": 10, "iron": 5, "tool": 2 }, "auto": "glass" },
+  "bakery": { "name": "パン工場", "level": 11, "cost": { "money": 100, "brick": 10, "iron": 5, "tool": 2 }, "auto": "bread" },
+  "saltpan": {
+    "name": "{塩田|えんでん}", "level": 12, "cost": { "money": 60, "stone": 10, "tool": 2 },
+    "near": { "kind": "water", "radius": 1 }, "produce": { "salt": 2 }
+  },
+  "gomibako": { "name": "ゴミばこ", "level": 13, "cost": { "money": 10 } },
+  "collection": {
+    "name": "ゴミ{収集所|しゅうしゅうじょ}", "level": 13,
+    "cost": { "money": 60, "wood": 10, "stone": 10 }, "service": true
+  },
+  "recycle": {
+    "name": "リサイクルセンター", "level": 13,
+    "cost": { "money": 120, "brick": 10, "iron": 5, "glass": 5 },
+    "service": true, "recovery": { "stone": 1, "glass": 1 }
+  },
+  "busstop": {
+    "name": "バスてい", "level": 14, "cost": { "money": 40, "wood": 5, "iron": 2 },
+    "near": { "kind": "road", "radius": 1 }
+  },
+  "signal": {
+    "name": "しんごう", "level": 14, "cost": { "money": 15, "iron": 1 },
+    "near": { "kind": "road", "radius": 1 }
+  },
+  "levee": { "name": "{堤防|ていぼう}", "level": 15, "cost": { "money": 5, "stone": 2 } },
+  "pond": { "name": "遊水地", "level": 15, "cost": { "money": 80, "wood": 10, "stone": 10 } },
+  "hospital": { "name": "病院", "level": 16, "cost": { "money": 150, "brick": 15, "glass": 10 }, "service": true },
+  "purifier": {
+    "name": "{浄水場|じょうすいじょう}", "level": 16, "cost": { "money": 80, "stone": 10, "glass": 5 },
+    "service": true, "near": { "kind": "water", "radius": 2 }, "water": 40
+  },
+  "thermal": {
+    "name": "火力発電所", "level": 17, "cost": { "money": 150, "stone": 20, "iron": 10 },
+    "service": true, "power": { "base": 30, "smoke": 5 }
+  },
+  "solar": {
+    "name": "太陽光パネル", "level": 17, "cost": { "money": 40, "glass": 5, "iron": 2 },
+    "service": true, "power": { "base": 0, "sunny": 8, "cloudy": 3 }
+  },
+  "windmill": {
+    "name": "風車", "level": 17, "cost": { "money": 60, "wood": 10, "iron": 3 },
+    "service": true, "power": { "base": 6, "high": 4, "typhoon": 2 }
+  }
+}
