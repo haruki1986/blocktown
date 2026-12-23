@@ -337,7 +337,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
     onBuild: kind => build.selectTool(kind), getEasy, getUnlocked: () => unlocked, getFace,
   });
   const bar = bindBuildBar(screen, {
-    onMode: mode => build.setMode(mode), onTool: kind => build.selectTool(kind),
+    onMode: mode => build.setMode(mode), onTool: kind => { questsUI.closeLetter(); build.selectTool(kind); },
     onPlace: () => build.place(), onTurn: () => build.turn(), onNext: () => build.next(),
     onCancel: () => build.cancel(), onLine: () => build.toggleLine(), onErase: () => build.erase(), signal,
   });

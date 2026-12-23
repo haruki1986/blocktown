@@ -3,7 +3,6 @@ import { roadLine } from '../inside/road-line.js';
 import { decideAction, needsQuiz } from '../play/actions.js';
 import { plainRuby } from '../quiz/ruby.js';
 import { footprint, structureBlocks } from '../world/structures.js';
-import { recentTools } from './build-bar.js';
 
 const singleBlocks = new Set(['grass', 'road', 'water']);
 const emptyData = {};
@@ -30,7 +29,6 @@ export function createBuild({
 }) {
   let mode = 'walk';
   let tool;
-  let recent = ['road', 'house', 'tree', 'sawmill'];
   let spot, pinned;
   let preview, previewKey, placement, candidates, forward;
   let lastShape, shapeKey;
@@ -48,11 +46,11 @@ export function createBuild({
     const level = getLevel();
     const canPlace = mode === 'build' && Boolean(preview?.ok);
     const lineReady = Boolean(to && route?.cells.length);
-    const key = JSON.stringify([mode, tool, level, reason, canPlace, line, lineReady, doomed?.id, doomed?.leaving, recent]);
+    const key = JSON.stringify([mode, tool, level, reason, canPlace, line, lineReady, doomed?.id, doomed?.leaving]);
     if (key === barKey && unlocked === barUnlocked) return;
     barKey = key;
     barUnlocked = unlocked;
-    bar.show({ mode, tool, unlocked, level, recent, reason, canPlace, line, lineReady, doomed });
+    bar.show({ mode, tool, unlocked, level, reason, canPlace, line, lineReady, doomed });
   }
 
   function ghost(next, key) {
@@ -91,7 +89,6 @@ export function createBuild({
   function selectTool(kind) {
     const unlocked = getUnlocked();
     if (!unlocked.has(kind) || kind === 'dig' || kind === 'erase') return;
-    recent = recentTools(recent, kind, unlocked);
     setMode(singleBlocks.has(kind) ? 'block' : 'build', kind);
     // 見えている所に置けないときは、置ける所のほうを向く。
     if (mode === 'build' && getEasy() && !preview.ok) {

@@ -40,7 +40,7 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
   const viewMode = screen.querySelector('#view-mode');
   const rightButtons = screen.querySelector('#walk-actions');
   const leftButtons = [screen.querySelector('#build-walk-actions'), screen.querySelector('#build-actions')];
-  const middleBoxes = ['#build-place', '#build-lay', '#erase-confirm', '#place-reason', '#erase-leaving']
+  const middleBoxes = ['#build-place', '#build-lay', '#erase-confirm', '#place-reason', '#erase-leaving', '#tool-strip']
     .map(selector => screen.querySelector(selector));
   const keys = new Set();
   const pointers = new Map();

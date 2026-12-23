@@ -10,12 +10,11 @@ export const TOOL_GROUPS = [
   { label: 'くらしを 守る', tools: ['gomibako', 'collection', 'recycle', 'busstop', 'signal', 'levee', 'pond', 'hospital', 'purifier', 'thermal', 'solar', 'windmill'] },
 ];
 
-const firstTools = ['road', 'house', 'tree', 'sawmill'];
 const unlockLevels = new Map(Object.entries(LEVELS).flatMap(([level, { unlock = [] }]) =>
   unlock.map(kind => [kind, Number(level)])));
 
-export function recentTools(list, tool, unlocked, limit = 4) {
-  return [...new Set([tool, ...list])].filter(kind => unlocked.has(kind)).slice(0, limit);
+export function stripTools(unlocked) {
+  return TOOL_GROUPS.flatMap(({ tools }) => tools).filter(kind => unlocked.has(kind));
 }
 
 export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, onCancel, onLine, onErase, signal }) {
@@ -27,7 +26,7 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
   const walkActions = find('#build-walk-actions');
   const walk = find('#build-walk');
   const open = find('#tools-open');
-  const recent = find('#recent-tools');
+  const strip = find('#strip-tools');
   const cost = find('#place-cost');
   const reason = find('#place-reason');
   const place = find('#build-place');
@@ -41,7 +40,8 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
   const toolButtons = new Map([...sheet.querySelectorAll('#tools [data-tool]')].map(button => [button.dataset.tool, button]));
   let state;
   let preferredGroup = 0;
-  let shownRecent = [];
+  let stripTool;
+  const stripButtons = new Map();
   const options = { signal };
   const click = (button, action) => button.addEventListener('click', () => action(), options);
   const press = (button, pressed) => button.setAttribute('aria-pressed', String(pressed));
@@ -77,23 +77,32 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
     });
   }
 
-  function showRecent() {
-    if (!state) return;
-    const tools = recentTools((state.recent ?? firstTools).filter(kind => toolButtons.has(kind)),
-      undefined, state.unlocked);
-    if (tools.length !== shownRecent.length || tools.some((kind, index) => kind !== shownRecent[index])) {
-      shownRecent = tools;
-      recent.replaceChildren(...tools.map(kind => {
-        const button = toolButtons.get(kind).cloneNode(true);
-        button.removeAttribute('data-tool');
-        button.removeAttribute('data-locked');
-        button.querySelector('.tool-lock')?.remove();
-        button.hidden = false;
-        click(button, () => onTool(kind));
-        return button;
-      }));
+  function stripButton(kind) {
+    const button = toolButtons.get(kind).cloneNode(true);
+    button.removeAttribute('data-tool');
+    button.removeAttribute('data-locked');
+    button.querySelector('.tool-lock')?.remove();
+    button.dataset.kind = kind;
+    button.hidden = false;
+    click(button, () => onTool(kind));
+    return button;
+  }
+
+  // 使える道具を、いつも同じ順で下に並べる。ふえた道具と、選んだ道具は見える所まで動かす。
+  function showStrip() {
+    const tools = stripTools(state.unlocked).filter(kind => toolButtons.has(kind));
+    const added = tools.filter(kind => !stripButtons.has(kind));
+    let target = stripButtons.size ? added[0] : undefined;
+    if (added.length) {
+      for (const kind of added) stripButtons.set(kind, stripButton(kind));
+      strip.replaceChildren(...tools.map(kind => stripButtons.get(kind)));
     }
-    [...recent.children].forEach((button, index) => press(button, state.tool === tools[index]));
+    for (const [kind, button] of stripButtons) press(button, state.tool === kind);
+    if (state.tool !== stripTool) {
+      stripTool = state.tool;
+      target = stripTool ?? target;
+    }
+    stripButtons.get(target)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function show(stateToShow) {
@@ -105,7 +114,7 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
     const erasing = mode === 'erase' && Boolean(doomed);
     bar.hidden = false;
     walkActions.hidden = !walking;
-    recent.hidden = !walking;
+    bar.dataset.mode = mode;
     press(walk, walking);
     cost.hidden = !building && mode !== 'block';
     const message = walking ? '' : problem ?? '';
@@ -124,7 +133,7 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
     const warning = erasing && doomed.leaving ? `${doomed.leaving}が ひっこすよ` : '';
     if (leaving.textContent !== warning) leaving.textContent = warning;
     showTools();
-    showRecent();
+    showStrip();
   }
 
   for (const [kind, button] of toolButtons) {
@@ -144,6 +153,8 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
     sheet.showModal();
   });
   click(find('#tools-close'), () => sheet.close());
+  // マウスのホイールでも横に動かせるようにする
+  strip.addEventListener('wheel', event => { strip.scrollLeft += event.deltaY; }, { signal, passive: true });
   click(walk, () => onMode('walk'));
   click(find('#build-erase'), () => onMode('erase'));
   click(place, onPlace);

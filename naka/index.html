@@ -134,6 +134,7 @@
       position: fixed;
       inset: auto 0 0;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       justify-items: center;
       gap: 8px;
       padding: 0 max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
@@ -144,7 +145,7 @@
     #message { align-self: end; margin: 0; font-size: .85rem; font-weight: bold; text-align: center; }
     #message:not(:empty) { padding: 6px 12px; }
 
-    #tools, #recent-tools {
+    #tools, #tool-strip {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
@@ -158,7 +159,7 @@
       pointer-events: auto;
     }
 
-    :is(#tools, #recent-tools) button {
+    :is(#tools, #tool-strip) button {
       position: relative;
       display: grid;
       place-content: center;
@@ -175,8 +176,8 @@
       line-height: 1.1;
     }
 
-    :is(#tools, #recent-tools, #tool-groups, .side-buttons) button[aria-pressed="true"] { border-color: #24767d; background: #ffe694; }
-    :is(#tools, #recent-tools) button:active { background: #ffe694; }
+    :is(#tools, #tool-strip, #tool-groups, .side-buttons) button[aria-pressed="true"] { border-color: #24767d; background: #ffe694; }
+    :is(#tools, #tool-strip) button:active { background: #ffe694; }
     #tools button[data-locked] { color: #314953; background: #c4d3d6; }
     #tools button[data-locked] .icon { opacity: .55; }
     #inventory-open { white-space: nowrap; }
@@ -221,19 +222,53 @@
       padding-inline: 122px 106px;
     }
     #build-main .quest-button { justify-content: center; min-width: 96px; min-height: 64px; }
-    footer:has(#quest-letter:not([hidden])) :is(#build-walk-actions, #recent-tools, #view-mode, #safe-spot) { display: none; }
-    @media (max-width: 480px) {
-      #recent-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 2px; }
+    footer:has(#quest-letter:not([hidden])) :is(#build-walk-actions, #walk-actions) { display: none; }
+    /* 使える道具の列。広い画面ではスティックとジャンプの間、せまい画面ではその下にいつも出す */
+    #tool-strip { flex-wrap: nowrap; justify-content: flex-start; max-width: calc(100% - 244px); }
+    #tool-strip button { flex: none; }
+    #tools-open { border-color: #e8bf58; background: #ffe694; }
+    #strip-tools {
+      display: flex; gap: 5px; min-width: 0; padding-right: 18px; scroll-padding-right: 30px;
+      overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none;
+      mask-image: linear-gradient(to left, transparent, #000 22px);
+      -webkit-mask-image: linear-gradient(to left, transparent, #000 22px);
+    }
+    #strip-tools::-webkit-scrollbar { display: none; }
+    #build-bar { min-height: 52px; }
+    @media (max-width: 640px) and (min-height: 481px) {
+      #stick, #jump { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 80px); }
+      #build-bar { min-height: 122px; }
+      #tool-strip { width: 100%; max-width: 100%; }
     }
     @media (max-height: 480px) {
       :is(#build-walk-actions, #build-actions, #walk-actions) { grid-auto-flow: column; }
       header.numbers ~ footer .side-buttons > div { display: none; }
       footer:has(#quest-letter:not([hidden])) { padding-inline: 130px 114px; }
       footer:has(#quest-letter:not([hidden])) #build-bar { min-height: 0; padding: 0; }
-      .quest-letter { max-height: 60vh; }
+      footer:has(#quest-letter:not([hidden])) #tool-strip { max-width: 100%; }
+      footer .quest-letter { max-height: calc(100vh - 178px); }
+      /* 高さが足りないので、左右のボタンと「ここに たてる」を同じ高さに並べる */
+      footer:not(:has(#quest-letter:not([hidden]))) .side-buttons { grid-area: 1 / 1; margin-bottom: 46px; }
+      footer:not(:has(#quest-letter:not([hidden]))) #build-bar { grid-area: 1 / 1; align-self: end; min-height: 0; padding-inline: 250px 110px; }
+      footer:not(:has(#quest-letter:not([hidden]))) #message { position: fixed; top: 84px; left: 50%; translate: -50%; max-width: 300px; }
+      footer:has(#build-bar[data-mode]:not([data-mode="walk"])) :is(#view-mode, #safe-spot) { display: none; }
       header:has(~ footer #quest-letter:not([hidden])) .economy-actions { display: none; }
     }
-    #recent-tools:empty { display: none; }
+    /* ブラウザのバーで縦が短くなったスマホ */
+    @media (max-width: 640px) and (min-height: 481px) and (max-height: 640px) {
+      #walk-actions { grid-template-columns: auto auto; }
+      #quests-open { grid-column: 1 / -1; }
+      header:has(~ footer #quest-letter:not([hidden])) :is(.economy-actions, #guide) { display: none; }
+      footer:has(#build-bar[data-mode]:not([data-mode="walk"])) :is(#view-mode, #safe-spot) { display: none; }
+    }
+    @media (max-height: 360px) {
+      #build-bar { gap: 3px; }
+      #place-reason { padding-block: 1px; }
+      #stick { width: 104px; height: 104px; }
+      #jump { width: 92px; height: 92px; }
+      footer:not(:has(#quest-letter:not([hidden]))) .side-buttons { margin-bottom: 30px; }
+      #build-main .quest-button { min-height: 56px; }
+    }
     #build-place[data-unavailable] { background: #d6dadd; border-color: #9ba5a9; }
     #place-reason, #erase-leaving { margin: 0; padding: 4px 8px; font-size: .85rem; font-weight: bold; line-height: 1.35; text-align: center; background: #f3ffffee; border-radius: 8px; }
     #place-reason:empty, #erase-leaving:empty, #tool-feedback:empty { display: none; }
@@ -562,7 +597,6 @@
     <footer>
       <div class="side-buttons">
         <div id="build-walk-actions" hidden>
-          <button id="tools-open" class="quest-button" type="button" aria-haspopup="dialog">つくる</button>
           <button id="build-erase" class="quest-button" type="button">けす</button>
           <button id="build-walk" class="quest-button" type="button" aria-pressed="true">あるく</button>
         </div>
@@ -589,12 +623,15 @@
         </div>
         <p id="place-reason" role="status"></p>
         <p id="erase-leaving" role="status"></p>
-        <div id="recent-tools" role="group" aria-label="この前 使った どうぐ"></div>
         <div id="build-main">
           <button id="build-place" class="quest-button" type="button" aria-describedby="place-reason" hidden>ここに<br>たてる</button>
           <button id="build-lay" class="quest-button" type="button" hidden>しく</button>
           <button id="erase-confirm" class="quest-button" type="button" aria-describedby="erase-leaving" hidden>けす</button>
         </div>
+      </div>
+      <div id="tool-strip">
+        <button id="tools-open" type="button" aria-haspopup="dialog"><span class="icon" aria-hidden="true">🧰</span>ぜんぶ</button>
+        <div id="strip-tools" role="group" aria-label="つくる どうぐ"></div>
       </div>
     </footer>
     <dialog id="tool-sheet" class="quest-panel" aria-labelledby="tool-title">
