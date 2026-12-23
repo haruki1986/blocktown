@@ -1,16 +1,29 @@
-import { copyMain } from './copy-main.js';
+import { copyMain, swapKept } from './copy-main.js';
 import { SaveStore } from './save.js';
+import { mapStorage } from './storage.js';
 
 // 保存できなかった街も、ページを開いている間は覚えておく。
 export class SessionStore extends SaveStore {
   #unsaved = new Map();
   #unkept = new Map();
 
-  copyMain(base, id) {
-    const result = copyMain(base, id);
+  copyMain(base, id, source) {
+    return this.#changeTown(id, current => copyMain(base, id, source, current));
+  }
+
+  swapKept(base, id) {
+    return this.#changeTown(id, current => swapKept(mapStorage(base), id, current));
+  }
+
+  #changeTown(id, change) {
+    if (this.#unkept.has(id)) return { ok: false, reason: 'full' };
+    const result = change({
+      profile: this.listProfiles().find(player => player.id === id),
+      town: this.#unsaved.get(id),
+    });
     if (result.ok) {
       this.#unsaved.delete(id);
-      this.#unkept.delete(id);
+      this.reloadProfiles(id);
     }
     return result;
   }

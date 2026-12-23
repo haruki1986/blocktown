@@ -1,69 +1,72 @@
-import { confirmChange } from './profiles.js';
+const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 
-export function showCopyTown(panel, { entries, onCopy, onSmallTown, onBack }) {
-  function copy(id) {
-    const result = onCopy(id);
-    if (result.ok) {
-      onBack();
-      const status = document.createElement('p');
-      status.className = 'form-message';
-      status.setAttribute('role', 'status');
-      status.textContent = 'うつしたよ';
-      panel.querySelector('h1').after(status);
-      return;
-    }
-    if (result.reason === 'full') {
-      render('この まちは ほぞんできないよ。いれものが いっぱいだよ', true);
-    } else {
-      render(result.reason === 'limit' ? '6人まで だよ' : 'この まちは うつせないよ');
-    }
+export function openOldGame() {
+  window.location.href = new URL('../../../mae/', import.meta.url).href;
+}
+
+export function profileCard(profile, label, fromMain = false) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'profile-card';
+  const name = document.createElement('strong');
+  name.textContent = profile.name;
+  const lastPlayed = document.createElement('span');
+  const playedAt = new Date(profile.lastPlayedAt);
+  if (Number.isFinite(playedAt.getTime())) lastPlayed.textContent = `さいごに遊んだ日 ${dateFormat.format(playedAt)}`;
+  const action = document.createElement('span');
+  action.textContent = label;
+  card.append(name, lastPlayed);
+  if (fromMain) {
+    const origin = document.createElement('span');
+    origin.textContent = 'まえの まちから';
+    card.append(origin);
   }
+  card.append(action);
+  return card;
+}
 
-  function render(message = '', full = false) {
-    panel.innerHTML = `
-      <h1>ゲームの 今の まちを うつす</h1>
-      <p>うつした まちで 何を しても、ゲームの まちは かわらないよ</p>
-      <div class="profile-cards"></div>
-      <p class="form-message" role="status"></p>
-      <button type="button" class="primary" hidden>小さな まちで あそぶ</button>
-      <button type="button">もどる</button>`;
-    const cards = panel.querySelector('.profile-cards');
-    const [smallTown, back] = panel.querySelectorAll('button');
-    const status = panel.querySelector('[role="status"]');
-    status.textContent = message;
-    smallTown.hidden = !full;
+export function showTownChoice(panel, { main, own, onMain, onOwn, onBack }) {
+  panel.innerHTML = `
+    <h1>どちらの まちで あそぶ？</h1>
+    <div class="profile-cards"></div>
+    <button type="button">もどる</button>`;
+  const cards = panel.querySelector('.profile-cards');
+  const back = panel.querySelector('button');
+  for (const [name, { lastPlayedAt, level }, choose] of [
+    ['まえの まち', main, onMain],
+    ['中に入る まち', own, onOwn],
+  ]) {
+    const card = profileCard({ name, lastPlayedAt }, `レベル${level}`);
+    card.addEventListener('click', choose);
+    cards.append(card);
+  }
+  back.addEventListener('click', onBack);
+  back.focus();
+}
+
+export function showCopyFailure(panel, { reason, onSmallTown, onBack }) {
+  const messages = {
+    full: 'この たんまつは いっぱいで、まちを うつせないよ。まえの まちは ぶじだよ',
+    old: 'ふるい まちだから、ここでは あそべないよ。まえの ゲームで あそんでね',
+    broken: 'この まちは よめなかったよ',
+    limit: 'この ゲームでは 6人まで あそべるよ',
+    missing: 'この まちが 見つからなかったよ',
+  };
+  panel.innerHTML = `
+    <h1>まちを うつせなかったよ</h1>
+    <p class="form-message" role="status"></p>
+    <button type="button" class="primary">まえの ゲームで あそぶ</button>
+    <button type="button">もどる</button>`;
+  panel.querySelector('p').textContent = messages[reason];
+  const [oldGame, back] = panel.querySelectorAll('button');
+  oldGame.addEventListener('click', openOldGame);
+  back.addEventListener('click', onBack);
+  if (reason === 'full' && onSmallTown) {
+    const smallTown = document.createElement('button');
+    smallTown.type = 'button';
+    smallTown.textContent = '小さな まちで あそぶ';
     smallTown.addEventListener('click', onSmallTown);
-    back.addEventListener('click', onBack);
-    for (const { id, name, level, copied } of entries) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'profile-card';
-      const label = document.createElement('strong');
-      label.textContent = name;
-      const rank = document.createElement('span');
-      rank.textContent = `レベル${level ?? '？'}`;
-      card.append(label, rank);
-      if (copied) {
-        const action = document.createElement('span');
-        action.textContent = 'もういちど うつす';
-        card.append(action);
-      }
-      card.addEventListener('click', () => {
-        if (copied) {
-          confirmChange(panel, '前に うつした まちは きえて、ゲームの 今の まちに なるよ', 'うつす',
-            () => copy(id), () => render());
-        } else copy(id);
-      });
-      cards.append(card);
-    }
-    if (!entries.length) {
-      const empty = document.createElement('p');
-      empty.className = 'screen-notice';
-      empty.textContent = 'ここには ゲームの まちが 見つからないよ。ゲームの メニューで「バックアップをとる」をおしてね。それから、ここで「あたらしくつくる」をして、メニューの「バックアップからもどす」で よみこんでね';
-      cards.replaceWith(empty);
-    }
-    (full ? smallTown : cards.firstElementChild ?? back).focus();
+    back.before(smallTown);
   }
-
-  render();
+  oldGame.focus();
 }

@@ -170,6 +170,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
   }, { signal });
   updateNewsCount();
   const getTown = () => toTownSave(world, buildings, savedTurns, townState);
+  let saving = true;
   const later = createLater(writeSave);
   const settle = createLater(settlePlacements, { wait: 300, most: 1000 });
   const notebook = { previousSession, addNote, markAsked, metricsNow };
@@ -196,7 +197,8 @@ export function startTown(container, { profile, town, store, smallTown = false }
     console.error(error);
     return {
       ...notebook, getTown, openNews,
-      stop({ saveTime = false } = {}) {
+      stop({ save = true, saveTime = false } = {}) {
+        saving = save;
         saveElapsedTime(saveTime);
         listeners.abort();
         screen.remove();
@@ -227,6 +229,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
   const loadingHeroes = screen.querySelector('#hero-loading');
   const choices = screen.querySelector('#hero-choices');
   function saveSpot() {
+    if (!saving) return;
     profile.spot = play.spot;
     store.updateProfile(profile);
   }
@@ -633,6 +636,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
   }
 
   function writeSave() {
+    if (!saving) return;
     savedClock = townState.clock;
     townState.lastSession.played = Math.round(session.played);
     let result = store.saveTown(profile.id, getTown());
@@ -1533,7 +1537,8 @@ export function startTown(container, { profile, town, store, smallTown = false }
     ...notebook,
     getTown, openNews, goSafe, setHero, openCharacters,
     get spot() { return play.spot; },
-    stop({ saveTime = false } = {}) {
+    stop({ save = true, saveTime = false } = {}) {
+      saving = save;
       saveElapsedTime(saveTime);
       saveSpot();
       listeners.abort();

@@ -1,0 +1,648 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>ブロックのまち（まえの ゲーム）</title>
+  <link rel="icon" href="icons/town-192.png">
+  <link rel="apple-touch-icon" href="icons/town-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Hiragino Maru Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+      color: #163e49;
+      background: #ade3fa;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+    button { min-width: 56px; min-height: 56px; font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #126a76; outline-offset: 3px; }
+
+    #view {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(#7dcdf3 0%, #cbeefa 65%, #eefbf9 100%);
+    }
+
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+
+    #weather-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    #weather-overlay[data-storm] { background: #243a5750; }
+    #weather-overlay::before {
+      content: '';
+      position: absolute;
+      inset: -100px;
+    }
+    #weather-overlay:is([data-weather="rain"], [data-weather="heavy"])::before {
+      background: repeating-linear-gradient(105deg, transparent 0 35px, #d8f3fd8c 36px 37px, transparent 38px) 0 0 / 100% 54px;
+      mask-image: repeating-linear-gradient(0deg, transparent 0 33px, #000 38px 49px, transparent 54px);
+      animation: rain-fall .55s linear infinite;
+    }
+    #weather-overlay[data-weather="heavy"]::before {
+      background-image: repeating-linear-gradient(105deg, transparent 0 18px, #d8f3fdb3 19px 20px, transparent 21px);
+      animation-duration: .35s;
+    }
+    #weather-overlay[data-weather="snow"]::before {
+      background: radial-gradient(circle, #fff 0 1.5px, transparent 2.5px) 0 0 / 56px 56px,
+        radial-gradient(circle, #fffc 0 2px, transparent 3px) 22px 14px / 56px 56px;
+      animation: snow-fall 4s linear infinite;
+    }
+    @keyframes rain-fall { to { transform: translate(-14px, 54px); } }
+    @keyframes snow-fall { to { transform: translate(56px, 56px); } }
+    @media (prefers-reduced-motion: reduce) {
+      #weather-overlay::before { animation-play-state: paused; }
+    }
+
+    header {
+      position: fixed;
+      inset: 0 0 auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+        0 max(10px, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    h1, #fps, #menu, .town-stats, #message:not(:empty) {
+      margin: 0;
+      background: #f5ffffed;
+      border: 1px solid #faffff;
+      border-radius: 12px;
+    }
+
+    h1 { padding: 7px 10px; font-size: clamp(.82rem, 3.5vw, 1rem); }
+    .readout { display: grid; justify-items: end; gap: 5px; }
+    #fps { padding: 4px 8px; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .town-stats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 2px 10px;
+      padding: 6px 8px;
+      font-size: .8rem;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+    }
+    .town-stats span { white-space: nowrap; }
+    #town-weather { white-space: nowrap; }
+    #menu { min-width: 56px; min-height: 56px; padding: 5px 8px; font-size: .74rem; font-weight: bold; pointer-events: auto; }
+    #menu:disabled { cursor: default; }
+
+    #camera-tools {
+      position: fixed;
+      top: 50%;
+      right: max(10px, env(safe-area-inset-right));
+      transform: translateY(-50%);
+      display: grid;
+      gap: 8px;
+    }
+
+    #camera-tools button {
+      min-width: 64px;
+      min-height: 56px;
+      padding: 4px;
+      border: 2px solid #faffff;
+      border-radius: 14px;
+      background: #e2f3f4;
+      box-shadow: 0 3px 0 #163e4950;
+      font-size: .78rem;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    #camera-tools button[data-rotate] { color: #24767d; font-size: 2rem; line-height: 1; }
+    #camera-tools button:active { background: #ffe694; }
+
+    @media (max-height: 480px) {
+      #camera-tools { grid-template-columns: repeat(2, auto); }
+    }
+
+    footer {
+      position: fixed;
+      inset: auto 0 0;
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 0 max(7px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+        max(7px, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    #message { margin: 0; font-size: .85rem; font-weight: bold; text-align: center; }
+    #message:not(:empty) { padding: 6px 12px; }
+
+    #tools {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
+      max-width: 100%;
+      padding: 6px;
+      background: #f3ffffee;
+      border: 1px solid #fff;
+      border-radius: 19px;
+      box-shadow: 0 5px 0 #183e4926, 0 10px 25px #183e492b;
+      pointer-events: auto;
+    }
+
+    #tools button {
+      position: relative;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 2px;
+      min-width: 56px;
+      min-height: 56px;
+      padding: 4px;
+      border: 2px solid transparent;
+      border-radius: 12px;
+      background: #e2f3f4;
+      font-size: .78rem;
+      font-weight: bold;
+      line-height: 1.1;
+    }
+
+    #tools button[aria-pressed="true"] { border-color: #24767d; background: #ffe694; }
+    #tools button[hidden] { display: none; }
+    #tools button:active { background: #ffe694; }
+    #tools button[data-locked] { color: #314953; background: #c4d3d6; }
+    #tools button[data-locked] .icon { opacity: .55; }
+    @media (max-width: 600px) {
+      /* スマホでは道具を2段までにし、入りきらない分は横にすべらせる（地図を広く見せる） */
+      #tools {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-rows: repeat(2, auto);
+        justify-content: start;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+      }
+      /* よく使う「けす」は、右はしに いつも見えるようにする */
+      #tools button[data-tool="erase"] {
+        position: sticky;
+        right: 0;
+        grid-row: 1 / span 2;
+        z-index: 1;
+        box-shadow: -6px 0 8px #f3ffff;
+      }
+    }
+    #inventory-open { white-space: nowrap; }
+    #economy-close { white-space: nowrap; flex-shrink: 0; }
+    .tool-lock { display: none; position: absolute; top: 2px; right: 2px; font-size: .75rem; }
+    [data-locked] .tool-lock { display: block; }
+    .icon { font-size: 1.35rem; line-height: 1; }
+    .grass-icon {
+      width: 1em;
+      height: 1em;
+      border: 2px solid #a36b43;
+      border-top-color: #48ad38;
+      border-radius: 3px;
+      background: linear-gradient(to bottom, #85de52 25%, #66cf43 25% 43%, transparent 43%),
+        radial-gradient(circle at 25% 60%, #e7ad74 1.5px, transparent 2px),
+        radial-gradient(circle at 45% 75%, #b3774c 1.5px, transparent 2px), #c88e58;
+    }
+    #building-actions {
+      position: fixed;
+      z-index: 1;
+      left: clamp(32px, var(--anchor-x), calc(100% - 32px));
+      top: clamp(64px, var(--anchor-y), calc(100% - 64px));
+      transform: translateX(-50%);
+      justify-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+    #building-actions:not([hidden]) { display: grid; }
+    #building-actions:has(#repair:not([hidden])) {
+      left: clamp(112px, var(--anchor-x), calc(100% - 112px));
+      top: clamp(64px, var(--anchor-y), max(64px, calc(100% - 190px)));
+      width: min(224px, calc(100vw - 24px));
+    }
+    @media (max-width: 680px) {
+      #building-actions:has(#repair:not([hidden])) {
+        top: clamp(64px, var(--anchor-y), max(64px, calc(100% - 250px)));
+      }
+    }
+    #building-actions button { pointer-events: auto; }
+    #turn {
+      width: 64px;
+      height: 64px;
+      padding: 4px;
+      border: 2px solid #24767d;
+      border-radius: 50%;
+      background: #ffe694;
+      box-shadow: 0 3px 0 #163e4950;
+      font-size: .78rem;
+      font-weight: bold;
+      line-height: 1.1;
+    }
+
+    #turn { display: grid; place-content: center; justify-items: center; gap: 2px; }
+    #repair {
+      min-width: 56px;
+      min-height: 56px;
+      padding: 6px 10px;
+      border: 2px solid #24767d;
+      border-radius: 14px;
+      background: #e2f3f4;
+      box-shadow: 0 3px 0 #163e4950;
+      font-size: .85rem;
+      font-weight: bold;
+    }
+    #turn:active, #repair:active { background: #fff2b9; }
+    #turn .icon { color: #24767d; font-size: 1.6rem; }
+    .player { display: flex; align-items: center; gap: 8px; }
+    #message[data-kind="warn"]:not(:empty) { color: #80391e; background: #fff0d3; }
+    header, footer, #camera-tools { z-index: 2; }
+
+    .quest-controls { display: grid; justify-items: end; width: 100%; max-width: 100%; gap: 8px; }
+    .quest-controls #tools { justify-self: center; }
+    .quest-button, .quest-letter button, .quest-panel button {
+      min-width: 56px;
+      min-height: 56px;
+      padding: 6px 12px;
+      border: 2px solid #aac5c7;
+      border-radius: 12px;
+      background: #f5ffff;
+      font-weight: bold;
+      pointer-events: auto;
+    }
+    .quest-button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-color: #e8bf58;
+      background: #ffe694;
+      box-shadow: 0 3px 0 #163e4950;
+    }
+    #quest-count {
+      min-width: 1.55em;
+      padding: .15em;
+      border-radius: 1em;
+      background: #163e49;
+      color: #f5ffff;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .quest-letter {
+      position: relative;
+      width: min(100%, 380px);
+      max-height: 38vh;
+      overflow: auto;
+      padding: 12px;
+      border: 2px solid #e8bf58;
+      border-radius: 17px 17px 5px 17px;
+      background: #fffbee;
+      box-shadow: 0 4px 0 #163e4930;
+      pointer-events: auto;
+      font-size: .9rem;
+    }
+    .quest-letter:not([hidden]) { display: flex; align-items: flex-start; gap: 10px; }
+    #quest-letter-body { flex: 1; display: grid; gap: 6px; line-height: 1.45; }
+    #quest-letter-body p { margin: 0; }
+    .quest-sender { display: flex; align-items: center; gap: 8px; }
+    .quest-level-up { color: #764c0d; font-size: 1.25rem; }
+    .quest-panel {
+      width: min(calc(100% - 24px), 450px);
+      max-height: calc(100% - 24px);
+      padding: 14px;
+      border: 2px solid #aac5c7;
+      border-radius: 18px;
+      color: inherit;
+      background: #fffbee;
+    }
+    .quest-panel h2 { margin: 0; font-size: 1.25rem; }
+    .quest-panel-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #quest-entries { display: grid; gap: 8px; margin-top: 10px; }
+    .quest-panel .quest-entry { display: flex; align-items: center; gap: 10px; text-align: left; }
+    .quest-copy { display: grid; gap: 3px; font-size: .9rem; }
+    .quest-copy > span { font-weight: normal; }
+    .quest-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+    .quest-done { padding: 1px 8px; border-radius: 10px; background: #ffe694; color: #593905; }
+    .quest-required, .quest-recur {
+      justify-self: start;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: #ffe694;
+      color: #593905;
+      font-weight: bold;
+    }
+    .quest-recur { background: #d8eceb; color: #163e49; }
+    .economy-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    header { display: grid; grid-template-columns: auto 1fr; }
+    .economy-summary { display: grid; justify-items: start; gap: 4px; }
+    #economy-balances { justify-content: flex-start; }
+    #town-metrics { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+    #town-metrics[hidden], #town-metrics button[hidden] { display: none; }
+    #town-metrics button { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .metric-sources { margin: 0; padding-inline-start: 1.5em; }
+    #food-short { color: #80391e; background: #fff0d3; }
+    #food-short[hidden], #pick-power[hidden] { display: none; }
+    #pick-power { font-variant-numeric: tabular-nums; }
+    #inventory-open { font-size: .85rem; }
+    .economy-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    #news-open { justify-content: center; gap: 4px; padding-inline: 7px; }
+    #news-count { padding-inline: 5px; border-radius: 10px; background: #163e49; color: #fff; }
+    .news-content { display: grid; gap: 10px; margin-block: 12px; }
+    .news-content p, .news-content h3 { margin: 0; }
+    .news-content h3:focus { outline: none; }
+    .news-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .news-pictures figure { margin: 0; text-align: center; }
+    .news-pictures img { display: block; width: 100%; height: auto; border-radius: 8px; }
+    .news-replies { display: flex; flex-wrap: wrap; gap: 6px; }
+    .news-navigation:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #building-cost { justify-self: center; justify-content: center; max-width: 100%; }
+    #building-cost[hidden] { display: none; }
+    .economy-short { margin-inline-start: 4px; color: #a12720; }
+    #economy-content { display: grid; gap: 10px; margin-top: 10px; }
+    #economy-content h3, #economy-content p { margin: 0; }
+    #economy-content p:empty, #economy-feedback:empty { display: none; }
+    #economy-feedback { color: #a12720; margin-bottom: 0; }
+    .economy-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .quest-panel .economy-empty { color: #475d62; background: #e2e9e8; }
+    .economy-card {
+      display: grid;
+      gap: 7px;
+      padding: 10px;
+      border: 1px solid #aac5c7;
+      border-radius: 12px;
+      background: #f5ffff;
+    }
+    .economy-card .economy-card { background: #fffbee; }
+    .economy-card button { justify-self: start; background: #ffe694; }
+    .find-choices { display: grid; gap: 8px; }
+    .find-entries { align-items: start; overflow-wrap: anywhere; }
+    .find-unknown { min-height: 56px; place-items: center; color: #475d62; background: #e2e9e8; }
+    .economy-flow { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 12px; font-weight: bold; }
+    .quest-face {
+      width: 27px;
+      height: 32px;
+      flex: 0 0 27px;
+      border: 1px solid #163e4950;
+      border-radius: 4px;
+      background: radial-gradient(circle at 35% 47%, #163e49 1px, transparent 1.5px),
+        radial-gradient(circle at 65% 47%, #163e49 1px, transparent 1.5px),
+        linear-gradient(var(--hair) 25%, #efbb8c 25% 66%, var(--shirt) 66%);
+    }
+
+    .profile-screen {
+      position: fixed;
+      inset: 0;
+      overflow: auto;
+      padding: max(20px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+        max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      background: linear-gradient(#ade3fa, #ecf8d9);
+    }
+
+    .profile-panel, .quiz-panel {
+      display: grid;
+      gap: 12px;
+      width: min(100%, 460px);
+      margin-inline: auto;
+      padding: clamp(16px, 5vw, 28px);
+      border: 2px solid #fff;
+      border-radius: 20px;
+      color: #163e49;
+      background: #f7fffb;
+      box-shadow: 0 5px 0 #163e4926;
+    }
+
+    .profile-screen .profile-panel { margin-block: clamp(0px, 6vh, 56px); }
+    dialog.profile-panel, dialog.quiz-panel { width: min(calc(100% - 28px), 460px); max-height: calc(100% - 28px); }
+    dialog.profile-panel:not([open]), dialog.quiz-panel:not([open]) { display: none; }
+    dialog::backdrop { background: #163e4975; }
+    .profile-panel h1, .profile-panel h2 { margin: 0; padding: 0; border: 0; background: none; font-size: 1.5rem; overflow-wrap: anywhere; }
+    .profile-panel form { display: grid; gap: 12px; }
+    .profile-panel p, .backup-reminder p { margin: 0; }
+    .profile-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    .profile-panel legend { margin-bottom: 6px; padding: 0; font-weight: bold; }
+    .profile-panel label:not([hidden]) { display: grid; gap: 5px; font-weight: bold; }
+    .profile-panel input:not([type="radio"]), .profile-panel textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px;
+      border: 1px solid #76a6ac;
+      border-radius: 8px;
+      color: inherit;
+      background: #fff;
+      font: inherit;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .profile-panel textarea { resize: vertical; }
+    .reflection-question { font-size: 1.2rem; font-weight: bold; }
+    .reflection-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .reflection-choices button { overflow-wrap: anywhere; }
+    .reflection-choices button[aria-pressed="true"] { border-color: #916719; background: #ffe694; }
+    .notebook-entries { display: grid; gap: 8px; overflow-wrap: anywhere; }
+    .notebook-entries article { padding: 10px; border: 1px solid #b1d5d3; border-radius: 10px; }
+    .notebook-entries h3 { margin: 0 0 4px; font-size: 1rem; }
+    .age-options, .difficulty-options { display: grid; gap: 6px; }
+    .age-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .difficulty-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .age-options label, .difficulty-options label { position: relative; cursor: pointer; }
+    .profile-panel input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .profile-panel label span, .profile-panel button, .backup-reminder button, .quiz-panel button {
+      min-height: 56px;
+      padding: 8px;
+      border: 2px solid #b1d5d3;
+      border-radius: 10px;
+      background: #e2f3f4;
+      font-weight: bold;
+    }
+    .profile-panel label span { display: grid; place-items: center; text-align: center; font-size: .9rem; }
+    .profile-panel.new-town-panel button { min-height: 56px; }
+    .profile-panel input:checked + span, button.primary { border-color: #ae8427; background: #ffe694; }
+    .profile-panel input:focus-visible + span { outline: 3px solid #126a76; outline-offset: 2px; }
+    .profile-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .profile-panel .profile-card { display: grid; gap: 4px; min-height: 88px; text-align: start; padding: 10px 14px; overflow-wrap: anywhere; }
+    .profile-card strong { font-size: 1.25rem; }
+    .profile-card span { font-size: .85rem; }
+    .screen-notice { padding: 10px; border: 1px solid #f0cc80; border-radius: 12px; background: #fff0d3; color: #743519; }
+    .screen-notice button { margin-top: 6px; }
+    .form-message { color: #80391e; }
+    .form-message:empty { display: none; }
+    .backup-reminder {
+      position: fixed;
+      z-index: 3;
+      top: calc(max(10px, env(safe-area-inset-top)) + 64px);
+      left: max(10px, env(safe-area-inset-left));
+      max-width: calc(100% - 20px);
+    }
+
+    dialog.quiz-panel {
+      max-height: calc(100dvh - 28px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      overflow-wrap: anywhere;
+      line-height: 1.5;
+    }
+    .quiz-panel h2 { margin: 0; font-size: 1.25rem; }
+    .quiz-panel p { margin: 0; }
+    .quiz-subject { font-weight: bold; color: #126a76; }
+    .quiz-question { font-size: 1.2rem; white-space: pre-wrap; }
+    .quiz-panel rt { font-size: .5em; }
+    .quiz-answers, .quiz-actions, .quiz-feedback, .quiz-keypad { display: grid; gap: 8px; }
+    .quiz-actions:empty, .quiz-answers:empty, .quiz-feedback:empty { display: none; }
+    .quiz-feedback {
+      padding: 10px;
+      border: 1px solid #f0cc80;
+      border-radius: 12px;
+      background: #fff0d3;
+      white-space: pre-wrap;
+    }
+    .quiz-panel button { min-width: 56px; min-height: 56px; }
+    .quiz-panel button:disabled { opacity: .5; cursor: default; }
+    .quiz-keypad { grid-template-columns: repeat(3, minmax(56px, 1fr)); }
+    .quiz-readout { display: flex; align-items: center; gap: 8px; }
+    .quiz-readout output {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
+      padding: 8px;
+      border: 1px solid #76a6ac;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 1.2rem;
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <main id="app" aria-label="ブロックのまち"></main>
+  <template id="town-screen">
+    <div id="view"><canvas aria-label="まち"></canvas><div id="weather-overlay" aria-hidden="true"></div></div>
+    <div id="building-actions" hidden>
+      <button id="turn" type="button"><span class="icon" aria-hidden="true">↻</span>まわす</button>
+      <button id="repair" type="button" hidden></button>
+    </div>
+    <header>
+      <div class="player"><h1 id="player-name"></h1><button id="menu" type="button" disabled>メニュー</button></div>
+      <div class="readout">
+        <div class="town-stats"><span id="town-level"></span><span id="town-population"></span></div>
+        <div id="town-weather" class="town-stats"></div>
+        <span id="fps" hidden>– FPS</span>
+      </div>
+      <div class="economy-bar">
+        <div class="economy-summary">
+          <div id="economy-balances" class="town-stats" aria-label="もちもの"></div>
+          <span id="food-short" class="town-stats" hidden>たべものが ないよ</span>
+          <span id="pick-power" class="town-stats" aria-label="つるはしの 力" hidden></span>
+        </div>
+        <div class="economy-actions">
+          <button id="inventory-open" class="quest-button" type="button" aria-haspopup="dialog" disabled>もちもの</button>
+          <button id="news-open" class="quest-button" type="button" aria-label="まちの かいぜんだより" aria-haspopup="dialog">
+            📰 <span id="news-count" hidden></span>
+          </button>
+        </div>
+      </div>
+      <div id="town-metrics" hidden>
+        <button class="quest-button" type="button" data-metric="trash" aria-haspopup="dialog" hidden></button>
+        <button class="quest-button" type="button" data-metric="traffic" aria-haspopup="dialog" hidden></button>
+        <button class="quest-button" type="button" data-metric="flood" aria-haspopup="dialog" hidden></button>
+        <button class="quest-button" type="button" data-metric="sick" aria-haspopup="dialog" hidden></button>
+        <button class="quest-button" type="button" data-metric="power" aria-haspopup="dialog" hidden></button>
+      </div>
+    </header>
+    <div id="camera-tools" role="group" aria-label="見かた">
+      <button type="button" data-rotate="-1" aria-label="左に回す">↺</button>
+      <button type="button" data-rotate="1" aria-label="右に回す">↻</button>
+      <button id="camera-angle" type="button">上から</button>
+      <button id="camera-home" type="button">🏠もどる</button>
+    </div>
+    <footer>
+      <p id="message" role="status"></p>
+      <div class="quest-controls">
+        <aside id="quest-letter" class="quest-letter" hidden>
+          <div id="quest-letter-body" role="status"></div>
+          <button id="quest-letter-close" type="button">とじる</button>
+        </aside>
+        <button id="quests-open" class="quest-button" type="button" aria-haspopup="dialog">いらい <span id="quest-count">0</span></button>
+        <div id="building-cost" class="town-stats" aria-label="たてるのに いるもの" hidden></div>
+        <div id="tools" role="group" aria-label="どうぐ">
+        <button type="button" data-tool="grass" aria-pressed="true"><span class="icon grass-icon" aria-hidden="true"></span>草</button>
+        <button type="button" data-tool="road" aria-pressed="false"><span class="icon" aria-hidden="true">🛣️</span>道</button>
+        <button type="button" data-tool="water" aria-pressed="false"><span class="icon" aria-hidden="true">💧</span>水</button>
+        <button type="button" data-tool="house" aria-pressed="false"><span class="icon" aria-hidden="true">🏠</span>家</button>
+        <button type="button" data-tool="tree" aria-pressed="false"><span class="icon" aria-hidden="true">🌳</span>木</button>
+        <button type="button" data-tool="tower" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏢</span>ビル</button>
+        <button type="button" data-tool="shop" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏪</span>お店</button>
+        <button type="button" data-tool="park" aria-pressed="false"><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌳</span>公園</button>
+        <button type="button" data-tool="sawmill" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪵</span><ruby>製材所<rt>せいざいじょ</rt></ruby></button>
+        <button type="button" data-tool="quarry" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪨</span>石切り場</button>
+        <button type="button" data-tool="claypit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟤</span>ねん土ほり場</button>
+        <button type="button" data-tool="kiln" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span>かまど</button>
+        <button type="button" data-tool="sandpit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟨</span><span><ruby>砂<rt>すな</rt></ruby>ほり場</span></button>
+        <button type="button" data-tool="workbench" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛠️</span>作業台</button>
+        <button type="button" data-tool="school" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏫</span>学校</button>
+        <button type="button" data-tool="farm" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌾</span>畑</button>
+        <button type="button" data-tool="fishport" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">⚓</span><ruby>漁港<rt>ぎょこう</rt></ruby></button>
+        <button type="button" data-tool="ranch" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🐄</span><ruby>牧場<rt>ぼくじょう</rt></ruby></button>
+        <button type="button" data-tool="orchard" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍎</span><ruby>果樹園<rt>かじゅえん</rt></ruby></button>
+        <button type="button" data-tool="apiary" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍯</span><ruby>養蜂場<rt>ようほうじょう</rt></ruby></button>
+        <button type="button" data-tool="flower" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌼</span>花</button>
+        <button type="button" data-tool="dig" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">⛏️</span>ほる</button>
+        <button type="button" data-tool="mine" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛤️</span>こう山</button>
+        <button type="button" data-tool="brickworks" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span>れんが工場</button>
+        <button type="button" data-tool="glassworks" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪟</span>ガラス工場</button>
+        <button type="button" data-tool="bakery" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🍞</span>パン工場</button>
+        <button type="button" data-tool="saltpan" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧂</span><span><ruby>塩田<rt>えんでん</rt></ruby></span></button>
+        <button type="button" data-tool="gomibako" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🗑️</span>ゴミばこ</button>
+        <button type="button" data-tool="collection" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚛</span><span>ゴミ<ruby>収集所<rt>しゅうしゅうじょ</rt></ruby></span></button>
+        <button type="button" data-tool="recycle" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">♻️</span>リサイクルセンター</button>
+        <button type="button" data-tool="busstop" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚏</span>バスてい</button>
+        <button type="button" data-tool="signal" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚦</span>しんごう</button>
+        <button type="button" data-tool="levee" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span><span><ruby>堤防<rt>ていぼう</rt></ruby></span></button>
+        <button type="button" data-tool="pond" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">💧</span>遊水地</button>
+        <button type="button" data-tool="hospital" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🩺</span>病院</button>
+        <button type="button" data-tool="purifier" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">💧</span><span><ruby>浄水場<rt>じょうすいじょう</rt></ruby></span></button>
+        <button type="button" data-tool="thermal" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏭</span>火力発電所</button>
+        <button type="button" data-tool="solar" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">☀️</span>太陽光パネル</button>
+        <button type="button" data-tool="windmill" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌀</span>風車</button>
+        <button type="button" data-tool="erase" aria-pressed="false"><span class="icon" aria-hidden="true">🧽</span>けす</button>
+        </div>
+      </div>
+    </footer>
+    <dialog id="quest-list" class="quest-panel" aria-labelledby="quest-title">
+      <div class="quest-panel-top">
+        <h2 id="quest-title">いらい</h2>
+        <button id="quest-list-close" type="button">とじる</button>
+      </div>
+      <div id="quest-entries"></div>
+    </dialog>
+    <dialog id="economy-panel" class="quest-panel" aria-labelledby="economy-title">
+      <div class="quest-panel-top">
+        <h2 id="economy-title" tabindex="-1"></h2>
+        <button id="economy-close" type="button">とじる</button>
+      </div>
+      <p id="economy-feedback" role="status"></p>
+      <div id="economy-content"></div>
+    </dialog>
+    <dialog id="news-panel" class="quest-panel" aria-labelledby="news-title"></dialog>
+  </template>
+  <script type="module" src="./src/main.js"></script>
+<style>
+  .new-game { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 420px; margin: 0 auto; z-index: 10; min-height: 56px;
+    display: grid; place-items: center; padding: 8px 20px; border: 2px solid #ae8427; border-radius: 14px;
+    background: #ffe694; color: #163e49; font-weight: bold; text-align: center; text-decoration: none; }
+  body .profile-screen { padding-bottom: 96px; }
+  body:not(:has(.profile-screen)) .new-game { display: none; }
+</style>
+<a class="new-game" href="./">ここは まえの ゲーム。新しい ゲームへ</a>
+</body>
+</html>

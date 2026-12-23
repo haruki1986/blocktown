@@ -19,6 +19,7 @@ export const SAVE_VERSION = 3;
 export const PROFILE_LIMIT = 6;
 export const PROFILES_KEY = 'blocktown:profiles';
 export const TOWN_KEY_PREFIX = 'blocktown:town:';
+export const KEPT_KEY_PREFIX = 'blocktown:kept:';
 const OLD_TOWN_KEY_PREFIX = 'blocktown:oldtown:';
 const difficulties = new Set(['easy', 'normal', 'hard']);
 const legacyBuildingKinds = new Set(['house', 'tree', 'tower', 'shop', 'park']);
@@ -241,6 +242,21 @@ export function readTown(data) {
   return town ? { ok: true, town } : { ok: false, reason: 'broken' };
 }
 
+export function readKept(text, id) {
+  if (text === null) return { ok: false, reason: 'missing' };
+  try {
+    const kept = JSON.parse(text);
+    if (isProfile(kept?.profile) && kept.profile.id === id && typeof kept.town === 'string'
+      && (kept.quiz === null || typeof kept.quiz === 'string')) {
+      const result = readTown(JSON.parse(kept.town));
+      if (result.ok) return { ...result, kept };
+    }
+  } catch {
+    return { ok: false, reason: 'broken' };
+  }
+  return { ok: false, reason: 'broken' };
+}
+
 function copyBlock(block) {
   return block.water ? { ...block, water: { ...block.water } } : { ...block };
 }
@@ -351,6 +367,21 @@ export class SaveStore {
     return this.#profiles.map(profile => ({ ...profile }));
   }
 
+  reloadProfiles(id) {
+    if (!this.#profilesInMemory) return;
+    const remembered = this.#profiles;
+    this.#profilesInMemory = false;
+    const saved = this.listProfiles();
+    if (this.#profilesInMemory) return;
+    for (const profile of remembered) {
+      if (profile.id === id) continue;
+      const index = this.#profiles.findIndex(player => player.id === profile.id);
+      if (index < 0) this.#profiles.push(profile);
+      else this.#profiles[index] = profile;
+    }
+    this.#profilesInMemory = JSON.stringify(this.#profiles) !== JSON.stringify(saved);
+  }
+
   /** @returns {Profile} */
   createProfile({ name, age, difficulty }) {
     const profiles = this.listProfiles();
@@ -376,7 +407,7 @@ export class SaveStore {
   deleteProfile(id) {
     const profiles = this.listProfiles().filter(profile => profile.id !== id);
     if (!this.#writeProfiles(profiles)) return;
-    for (const prefix of [TOWN_KEY_PREFIX, QUIZ_KEY_PREFIX, OLD_TOWN_KEY_PREFIX]) {
+    for (const prefix of [TOWN_KEY_PREFIX, QUIZ_KEY_PREFIX, OLD_TOWN_KEY_PREFIX, KEPT_KEY_PREFIX]) {
       try {
         this.#storage.removeItem(prefix + id);
       } catch {
@@ -401,6 +432,14 @@ export class SaveStore {
       const text = this.#storage.getItem(TOWN_KEY_PREFIX + id);
       if (text == null) return { ok: false, reason: 'missing' };
       return readTown(JSON.parse(text));
+    } catch {
+      return { ok: false, reason: 'broken' };
+    }
+  }
+
+  loadKept(id) {
+    try {
+      return readKept(this.#storage?.getItem(KEPT_KEY_PREFIX + id) ?? null, id);
     } catch {
       return { ok: false, reason: 'broken' };
     }

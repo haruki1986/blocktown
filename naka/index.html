@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>まちの中（れんしゅう）</title>
+  <title>ブロックのまち</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/town-192.png">
   <link rel="apple-touch-icon" href="icons/town-192.png">
@@ -591,6 +591,8 @@
       font-weight: bold;
     }
     .profile-panel label span { display: grid; place-items: center; text-align: center; font-size: .9rem; }
+    .profile-panel .parent-menu { justify-self: start; }
+    .profile-panel :is(h1, h2, button, strong) { word-break: keep-all; overflow-wrap: anywhere; }
     .profile-panel.new-town-panel button { min-height: 56px; }
     .profile-panel input:checked + span, button.primary { border-color: #ae8427; background: #ffe694; }
     .profile-panel input:focus-visible + span { outline: 3px solid #126a76; outline-offset: 2px; }

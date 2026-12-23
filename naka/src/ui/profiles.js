@@ -1,10 +1,10 @@
 import { markExported, notebookText } from '../notes/notebook.js';
-import { importText } from '../save/backup.js';
-import { PROFILE_LIMIT, recommendedDifficulty, toTownSave } from '../save/save.js';
+import { downloadBackup, downloadJson, importText } from '../save/backup.js';
+import { exportAll, hasMainData, readAll } from '../save/keep-all.js';
+import { PROFILE_LIMIT, recommendedDifficulty, SaveStore, TOWN_KEY_PREFIX, toTownSave } from '../save/save.js';
 import { createStartTown } from '../world/terrain.js';
+import { openOldGame, profileCard, showCopyFailure, showTownChoice } from './copy-town.js';
 import { showHomeScreenHint } from './notices.js';
-
-const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 
 export function freshTown(seed = Date.now()) {
   const { world, buildings, town } = createStartTown(seed);
@@ -22,6 +22,18 @@ export function confirmChange(panel, message, actionLabel, onConfirm, onBack) {
   confirm.addEventListener('click', onConfirm, { once: true });
   back.addEventListener('click', onBack);
   back.focus();
+}
+
+function confirmTownReplacement(panel, profile, town, replacement, sourceLabel, onConfirm, onBack) {
+  confirmChange(panel, `${profile.name}の 中に入る まち（レベル${town?.level ?? '？'}）は おわって、${sourceLabel}（レベル${replacement}）の つづきに なるよ`,
+    `${sourceLabel}に する`, onConfirm, onBack);
+  const backup = document.createElement('button');
+  backup.type = 'button';
+  backup.textContent = '中に入る まちの バックアップをとる';
+  backup.disabled = !town;
+  if (town) backup.addEventListener('click', () => downloadBackup(profile, town));
+  const [, back] = panel.querySelectorAll('button');
+  back.before(backup);
 }
 
 export function showRestore(panel, profile, onRestore, onBack, onOldTown) {
@@ -58,7 +70,9 @@ export function showRestore(panel, profile, onRestore, onBack, onOldTown) {
       return;
     }
     if (!result.ok) {
-      message.textContent = 'バックアップをよめませんでした。';
+      message.textContent = result.reason === 'all'
+        ? 'みんなの まちの ファイルだよ。『だれが遊ぶ？』の『おうちの人へ』で よんでね'
+        : 'バックアップをよめませんでした。';
       submit.disabled = false;
       return;
     }
@@ -113,30 +127,194 @@ function showCreate(panel, onCreate, onBack) {
   });
 }
 
-function profileCard(profile, label) {
-  const card = document.createElement('button');
-  card.type = 'button';
-  card.className = 'profile-card';
-  const name = document.createElement('strong');
-  name.textContent = profile.name;
-  const lastPlayed = document.createElement('span');
-  const playedAt = new Date(profile.lastPlayedAt);
-  if (Number.isFinite(playedAt.getTime())) lastPlayed.textContent = `さいごに遊んだ日 ${dateFormat.format(playedAt)}`;
-  const action = document.createElement('span');
-  action.textContent = label;
-  card.append(name, lastPlayed, action);
-  return card;
-}
-
-export function showProfiles(container, store, onPlay, onOldTown, { onCopyTown } = {}) {
+export function showProfiles(container, store, onPlay, onOldTown, { base, mainTowns, onMainTown, onSmallTown, message } = {}) {
   const screen = document.createElement('div');
   screen.className = 'profile-screen';
   screen.innerHTML = '<section class="profile-panel"></section>';
   const panel = screen.firstElementChild;
   container.replaceChildren(screen);
 
+  function copyTown(id, onCopied, onBack, source) {
+    const result = onMainTown(id, source);
+    if (result.ok) onCopied(result.profile);
+    else showCopyFailure(panel, { reason: result.reason, onSmallTown, onBack });
+  }
+
+  function playCopy(profile) {
+    const loaded = store.loadTown(profile.id);
+    if (loaded.ok) onPlay(profile, loaded.town);
+    else showCopyFailure(panel, { reason: loaded.reason, onSmallTown, onBack: renderPanel });
+  }
+
+  function replaceTown(entry, profile, town, onCopied, onBack) {
+    confirmTownReplacement(panel, profile, town, entry.level ?? '？', 'まえの まち',
+      () => copyTown(entry.id, onCopied, onBack), onBack);
+  }
+
   function openCopyTown() {
-    onCopyTown(panel, renderPanel);
+    panel.innerHTML = `
+      <h1>まえの まちから やりなおす</h1>
+      <div class="profile-cards"></div>
+      <button type="button">もどる</button>`;
+    const cards = panel.querySelector('.profile-cards');
+    const back = panel.querySelector('button');
+    const profiles = store.listProfiles();
+    for (const entry of mainTowns()) {
+      const profile = profiles.find(profile => profile.id === entry.id);
+      if (!profile) continue;
+      const card = profileCard(entry, `レベル${entry.level ?? '？'}`);
+      card.addEventListener('click', () => {
+        const latest = mainTowns().find(player => player.id === entry.id);
+        if (!latest) {
+          openCopyTown();
+          return;
+        }
+        replaceTown(latest, profile, store.loadTown(profile.id).town, () => showDone('うつしたよ'), openCopyTown);
+      });
+      cards.append(card);
+    }
+    back.addEventListener('click', showParentMenu);
+    (cards.firstElementChild ?? back).focus();
+  }
+
+  function keptProfiles() {
+    return store.listProfiles().filter(profile => store.loadKept(profile.id).reason !== 'missing');
+  }
+
+  function showKeptTowns(message = '') {
+    panel.innerHTML = `
+      <h1>おきかえる まえの まちに もどす</h1>
+      <div class="profile-cards"></div>
+      <p class="form-message" role="status"></p>
+      <button type="button">もどる</button>`;
+    const cards = panel.querySelector('.profile-cards');
+    const back = panel.querySelector('button');
+    panel.querySelector('.form-message').textContent = message;
+    for (const profile of keptProfiles()) {
+      const kept = store.loadKept(profile.id);
+      const card = profileCard(kept.kept?.profile ?? profile, `レベル${kept.town?.level ?? '？'}`);
+      card.addEventListener('click', () => {
+        const saved = store.loadKept(profile.id);
+        const town = store.loadTown(profile.id).town;
+        if (!saved.ok || !town) {
+          showKeptTowns('まちを よめなかったよ');
+          return;
+        }
+        confirmChange(panel, `${profile.name}の いまの まち（レベル${town.level}）と、おきかえる まえの まち（レベル${saved.town.level}）を いれかえるよ`,
+          'いれかえる', () => {
+            const result = store.swapKept(base, profile.id);
+            showKeptTowns(result.ok ? 'まちを いれかえたよ' : 'まちを いれかえられなかったよ');
+          }, () => showKeptTowns());
+      });
+      cards.append(card);
+    }
+    back.addEventListener('click', showParentMenu);
+    (cards.firstElementChild ?? back).focus();
+  }
+
+  function showDone(message) {
+    renderPanel();
+    const status = document.createElement('p');
+    status.className = 'form-message';
+    status.setAttribute('role', 'status');
+    status.textContent = message;
+    panel.querySelector('h1').after(status);
+  }
+
+  function showFileTowns(source) {
+    const file = new SaveStore(source);
+    panel.innerHTML = `
+      <h1>もどす まちを えらぶ</h1>
+      <div class="profile-cards"></div>
+      <button type="button">もどる</button>`;
+    const cards = panel.querySelector('.profile-cards');
+    const back = panel.querySelector('button');
+    const showAgain = () => showFileTowns(source);
+    for (const profile of file.listProfiles()) {
+      const town = file.loadTown(profile.id).town;
+      const card = profileCard(profile, `レベル${town?.level ?? '？'}`);
+      const restore = () => copyTown(profile.id, () => showDone('もどしたよ'), showAgain, source);
+      card.addEventListener('click', () => {
+        const own = store.listProfiles().find(player => player.id === profile.id);
+        const loaded = store.loadTown(profile.id);
+        const main = mainTowns?.().find(entry => entry.id === profile.id);
+        if (town && loaded.reason !== 'missing') {
+          confirmTownReplacement(panel, own ?? profile, loaded.town, town.level, 'ファイルの まち', restore, showAgain);
+        } else if (town && main?.level != null && main.lastPlayedAt > profile.lastPlayedAt) {
+          confirmChange(panel, `この たんまつの まえの まち（レベル${main.level}）の ほうが 新しいよ。ファイルの まち（レベル${town.level}）に する？`,
+            'ファイルの まちに する', restore, showAgain);
+        } else restore();
+      });
+      cards.append(card);
+    }
+    if (!cards.firstElementChild) cards.textContent = 'ファイルに まちが 見つからなかったよ';
+    back.addEventListener('click', showParentMenu);
+    (cards.firstElementChild ?? back).focus();
+  }
+
+  function showParentMenu() {
+    const canExport = hasMainData(base);
+    const hasTowns = hasMainData(base, TOWN_KEY_PREFIX);
+    const canCopy = mainTowns?.().some(entry => entry.copied);
+    const canSwap = base && keptProfiles().length > 0;
+    panel.innerHTML = `
+      <h1>おうちの人へ</h1>
+      <p>${hasTowns ? 'まえの ゲームの まちは、この たんまつに そのまま のこっています。'
+        : 'この たんまつには、まえの ゲームの まちが 見つかりません。'}</p>
+      <p>いまの まちは、遊んでいる ときの メニューの『バックアップをとる』で のこせます。</p>
+      ${canExport ? '<button type="button">まえの まちを ぜんぶ ファイルに のこす</button>' : ''}
+      <button type="button">ファイルから もどす</button>
+      ${canCopy ? '<button type="button" id="copy-main">まえの まちから やりなおす</button>' : ''}
+      ${canSwap ? '<button type="button" id="swap-kept">おきかえる まえの まちに もどす</button>' : ''}
+      <button type="button">まえの ゲームを ひらく</button>
+      <p class="form-message" role="status"></p>
+      <button type="button">もどる</button>`;
+    const buttons = [...panel.querySelectorAll('button')];
+    const keep = canExport ? buttons.shift() : undefined;
+    const [restore] = buttons;
+    const [oldGame, back] = buttons.slice(-2);
+    panel.querySelector('#copy-main')?.addEventListener('click', openCopyTown);
+    panel.querySelector('#swap-kept')?.addEventListener('click', () => showKeptTowns());
+    const message = panel.querySelector('.form-message');
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.hidden = true;
+    panel.append(input);
+    keep?.addEventListener('click', () => {
+      try {
+        downloadJson(exportAll(base), 'blocktown-all');
+        message.textContent = 'ファイルを つくったよ';
+      } catch {
+        message.textContent = 'ファイルを つくれなかったよ';
+      }
+    });
+    restore.addEventListener('click', () => input.click());
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      if (!file) return;
+      input.value = '';
+      restore.disabled = true;
+      message.textContent = '';
+      let result;
+      try {
+        result = readAll(await file.text());
+      } catch {
+        result = { ok: false };
+      }
+      if (!panel.isConnected || !panel.contains(input)) return;
+      if (result.ok) {
+        showFileTowns(result.source);
+        return;
+      }
+      restore.disabled = false;
+      message.textContent = result.reason === 'single'
+        ? '1人分の ファイルだよ。その人で 遊んで、メニューの『バックアップからもどす』で よんでね。名前が ない ときは、先に『あたらしくつくる』を してね'
+        : 'ファイルを よめなかったよ';
+    });
+    oldGame.addEventListener('click', openOldGame);
+    back.addEventListener('click', renderPanel);
+    (keep ?? restore).focus();
   }
 
   function showNotebookExport() {
@@ -217,6 +395,10 @@ export function showProfiles(container, store, onPlay, onOldTown, { onCopyTown }
     }
     showHomeScreenHint(panel);
     const profiles = store.listProfiles();
+    const entries = mainTowns?.() ?? [];
+    const waiting = entries.filter(entry => !entry.copied);
+    const names = [...profiles, ...waiting].map(player => player.name);
+    const sameName = name => names.filter(other => other === name).length > 1;
     const cards = document.createElement('div');
     cards.className = 'profile-cards';
     let hasNotes = false;
@@ -224,7 +406,9 @@ export function showProfiles(container, store, onPlay, onOldTown, { onCopyTown }
       const saved = store.loadTown(profile.id);
       if (saved.ok && saved.town.notebook.length) hasNotes = true;
       const unreadable = !saved.ok && !['missing', 'old'].includes(saved.reason);
-      const card = profileCard(profile, unreadable ? 'よめませんでした。バックアップからもどす' : '遊ぶ');
+      const label = saved.ok ? `レベル${saved.town.level}　遊ぶ` : '遊ぶ';
+      const card = profileCard(profile, unreadable ? 'よめませんでした。バックアップからもどす' : label,
+        sameName(profile.name) && profile.mainSeen !== undefined);
       card.addEventListener('click', () => {
         const loaded = store.loadTown(profile.id);
         if (loaded.reason === 'old') {
@@ -238,21 +422,41 @@ export function showProfiles(container, store, onPlay, onOldTown, { onCopyTown }
           }, renderPanel, old => onOldTown(profile, old));
           return;
         }
+        const entry = mainTowns?.().find(entry => entry.id === profile.id);
+        if (!loaded.ok && entry && entry.level !== null) {
+          copyTown(entry.id, playCopy, renderPanel);
+          return;
+        }
         const town = loaded.town ?? freshTown(profile.createdAt);
         if (!loaded.ok) store.saveTown(profile.id, town);
-        onPlay(profile, town);
+        if (loaded.ok && entry?.changed && entry.level !== null) {
+          const choose = () => showTownChoice(panel, {
+            main: entry,
+            own: { ...profile, level: town.level },
+            onMain: () => replaceTown(entry, profile, town, playCopy, choose),
+            onOwn() {
+              const updated = { ...profile, mainSeen: entry.mainSeen };
+              store.updateProfile(updated);
+              onPlay(updated, town);
+            },
+            onBack: renderPanel,
+          });
+          choose();
+        } else onPlay(profile, town);
       });
       cards.append(card);
     }
-    if (profiles.length) panel.append(cards);
-    if (onCopyTown) {
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.textContent = 'ゲームの まちを うつす';
-      copy.addEventListener('click', openCopyTown);
-      panel.append(copy);
+    for (const entry of waiting) {
+      const card = profileCard(entry, entry.level === null ? '遊ぶ' : `レベル${entry.level}　遊ぶ`, sameName(entry.name));
+      card.addEventListener('click', () => {
+        // 別の画面で先に写していたら、その街を消さない
+        if (store.listProfiles().some(profile => profile.id === entry.id)) renderPanel();
+        else copyTown(entry.id, playCopy, renderPanel);
+      });
+      cards.append(card);
     }
-    if (profiles.length < PROFILE_LIMIT) {
+    if (cards.firstElementChild) panel.append(cards);
+    if (names.length < PROFILE_LIMIT) {
       const create = document.createElement('button');
       create.type = 'button';
       create.className = 'primary';
@@ -276,8 +480,14 @@ export function showProfiles(container, store, onPlay, onOldTown, { onCopyTown }
       exportNotes.addEventListener('click', showNotebookExport);
       panel.append(exportNotes);
     }
+    const parentMenu = document.createElement('button');
+    parentMenu.type = 'button';
+    parentMenu.className = 'parent-menu';
+    parentMenu.textContent = 'おうちの人へ';
+    parentMenu.addEventListener('click', showParentMenu);
+    panel.append(parentMenu);
   }
 
-  renderPanel();
-  return openCopyTown;
+  if (message) showDone(message);
+  else renderPanel();
 }
