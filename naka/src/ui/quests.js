@@ -4,6 +4,7 @@ import { metricNames, workText } from './economy.js';
 
 export const toolNames = {
   grass: '草', road: '道', water: '水', house: '家', tree: '木',
+  wall: 'かべ', window: 'まど', roof: 'やね', kilnBrick: 'れんが',
   tower: 'ビル', shop: 'お店', park: '公園',
   sawmill: 'せいざいじょ', quarry: '石切り場', claypit: 'ねん土ほり場',
   kiln: 'かまど', sandpit: 'すなほり場', workbench: '作業台', school: '学校',

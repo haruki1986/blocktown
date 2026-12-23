@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { pivots, swing } from './characters.js';
+import { pivots, residents, swing } from './characters.js';
+import { createCloth } from './cloth.js';
 import { GLTFLoader } from '../../vendor/three-addons/loaders/GLTFLoader.js';
 import { shapes } from './soft.js';
 
@@ -60,7 +61,7 @@ export function releaseModels() {
   gltf?.scene.traverse(node => node.geometry?.dispose());
 }
 
-function blenderPerson(character, material) {
+function blenderPerson(character) {
   const model = gltf.scene.clone();
   const bones = {};
   const others = [];
@@ -75,7 +76,6 @@ function blenderPerson(character, material) {
   mesh.bind(new THREE.Skeleton(
     mesh.skeleton.bones.map(({ name }) => bones[name]), mesh.skeleton.boneInverses,
   ), mesh.bindMatrix);
-  mesh.material = material;
   mesh.boundingSphere = BOUNDS.clone();
   const root = new THREE.Group();
   root.add(model);
@@ -95,19 +95,21 @@ function blenderPerson(character, material) {
     mixer.update(0);
     for (const [bone, rest] of calm) bone.quaternion.slerp(rest, 0.8);
   };
-  return { root, pose, skeleton: mesh.skeleton };
+  return { root, pose, mesh, skeleton: mesh.skeleton };
 }
 
-export function createFigures(scene) {
+export function createFigures(scene, materialFor) {
   // 顔は日かげになりやすいので、街のブロックより少し明るくする。
   const material = new THREE.MeshLambertMaterial({
     vertexColors: true, color: new THREE.Color().setScalar(1.45),
   });
+  const cloth = materialFor ? null : createCloth();
+  materialFor ??= cloth.materialFor;
   const people = new Map();
   let loadedModel = gltf;
 
   function makePerson(character) {
-    if (gltf) return blenderPerson(character, material);
+    if (gltf) return blenderPerson(character);
     const root = new THREE.Group();
     const joints = {};
     for (const [limb, geometry] of modelFor(character)) {
@@ -128,7 +130,7 @@ export function createFigures(scene) {
       pool.used = 0;
       for (const { root } of pool.instances) root.visible = false;
     }
-    for (const { character, x, y, z, facing, phase, amount } of list) {
+    for (const { character, x, y, z, facing, phase, amount, shirt } of list) {
       if (!people.has(character)) people.set(character, { used: 0, instances: [] });
       const pool = people.get(character);
       const { instances } = pool;
@@ -139,11 +141,12 @@ export function createFigures(scene) {
         scene.add(person.root);
         instances.push(person);
       }
-      const { root, joints, pose } = instances[index];
+      const { root, joints, pose, mesh } = instances[index];
       root.visible = true;
       root.position.set(x, y, z);
       root.rotation.y = facing;
       if (pose) {
+        mesh.material = residents.includes(character) ? materialFor(shirt) : material;
         pose(phase, amount);
         continue;
       }
@@ -172,9 +175,10 @@ export function createFigures(scene) {
   function dispose() {
     clearPeople();
     material.dispose();
+    cloth?.dispose();
   }
 
-  return { set, dispose };
+  return { set, dispose, materialFor };
 }
 
 // The offscreen target stores linear RGB. Canvas ImageData uses sRGB.
@@ -183,11 +187,11 @@ function srgbByte(byte) {
   return 255 * (linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055);
 }
 
-export function portrait(renderer, character, canvas2d, { faceOnly = false } = {}) {
+export function portrait(renderer, character, canvas2d, { faceOnly = false, shirt, materialFor } = {}) {
   const { width, height } = canvas2d;
   const context = canvas2d.getContext('2d');
   const scene = new THREE.Scene();
-  const figures = createFigures(scene);
+  const figures = createFigures(scene, materialFor);
   const halfHeight = faceOnly ? 0.3 * character.scale : 0.5;
   const middle = faceOnly ? 0.675 * character.scale : 0.445;
   const halfWidth = halfHeight * width / height;
@@ -205,7 +209,7 @@ export function portrait(renderer, character, canvas2d, { faceOnly = false } = {
   const clearColor = renderer.getClearColor(new THREE.Color());
   const clearAlpha = renderer.getClearAlpha();
   try {
-    figures.set([{ character, x: 0, y: 0, z: 0, facing: 0, phase: 0, amount: 0 }]);
+    figures.set([{ character, x: 0, y: 0, z: 0, facing: 0, phase: 0, amount: 0, shirt }]);
     renderer.setRenderTarget(target);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();

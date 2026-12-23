@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { thingMaterial } from '../inside/things.js';
 import { BLOCKS } from '../world/blocks.js';
 
 const limit = 20;
@@ -50,20 +51,25 @@ export function createAnimals(scene) {
 
   const transform = new THREE.Object3D();
   const color = new THREE.Color();
+  const models = new Map();
   let animals = [];
+  let lastTime = 0;
 
   // x and z are the center of the pen. y is the surface of its floor.
-  function setAnimals(list) {
+  function setAnimals(list, now = 0) {
     animals = list.slice(0, limit);
     mesh.count = 0;
     for (const { kind } of animals) {
+      if (models.has(kind)) continue;
       for (const part of parts[kind]) mesh.setColorAt(mesh.count++, color.set(part[6]));
     }
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    animate(0);
+    animate(now);
   }
 
   function animate(now) {
+    lastTime = now;
+    for (const model of models.values()) model.count = 0;
     let index = 0;
     for (const [i, { kind, x, y = 0, z }] of animals.entries()) {
       const phase = i * Math.PI / 2 + now * 0.0008;
@@ -73,6 +79,14 @@ export function createAnimals(scene) {
       const walkZ = z + 0.44 * sin;
       const bob = 0.025 * Math.abs(Math.sin(now * 0.013 + i));
       transform.rotation.y = -phase;
+      const model = models.get(kind);
+      if (model) {
+        transform.position.set(walkX, y + bob, walkZ);
+        transform.scale.setScalar(1);
+        transform.updateMatrix();
+        model.setMatrixAt(model.count++, transform.matrix);
+        continue;
+      }
       for (const [dx, dy, dz, width, height, depth] of parts[kind]) {
         transform.position.set(walkX + dx * cos - dz * sin, y + dy + bob, walkZ + dx * sin + dz * cos);
         transform.scale.set(width, height, depth);
@@ -81,14 +95,39 @@ export function createAnimals(scene) {
       }
     }
     if (index) mesh.instanceMatrix.needsUpdate = true;
+    for (const model of models.values()) {
+      if (model.count) model.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  function setModels(shapes) {
+    for (const kind of Object.keys(parts)) {
+      const shape = shapes.get(kind);
+      if (!shape) continue;
+      const model = models.get(kind);
+      if (model) {
+        model.geometry = shape;
+      } else {
+        const mesh = new THREE.InstancedMesh(shape, thingMaterial, limit);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        models.set(kind, mesh);
+        scene.add(mesh);
+      }
+    }
+    setAnimals(animals, lastTime);
   }
 
   function dispose() {
     scene.remove(mesh);
     mesh.dispose();
+    for (const model of models.values()) {
+      scene.remove(model);
+      model.dispose();
+    }
     material.dispose();
     geometry.dispose();
   }
 
-  return { setAnimals, animate, dispose };
+  return { setAnimals, setModels, animate, dispose };
 }

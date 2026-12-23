@@ -93,7 +93,7 @@ export function validQuest({ id, level, text, goal, condition, recur } = {}) {
 }
 
 function buildingBlocks({ id, kind, x, y, z, turns }, stage) {
-  return structureBlocks(kind, x, y, z, turns, { id, stage }).map(block => ({ ...block, turns }));
+  return structureBlocks(kind, x, y, z, turns, { id, stage }).map(block => ({ ...block, turns, building: id }));
 }
 
 function buildingAnchor(building) {
@@ -220,7 +220,8 @@ export function startTown(container, { profile, town, store, smallTown = false }
     getEasy, onTap: (x, y) => build.tap(x, y),
     onNote: text => notices.show(text), signal,
   });
-  const crowd = createCrowd(surface);
+  const shirtOf = id => townState.residents.find(resident => resident.id === id)?.look?.shirt;
+  const crowd = createCrowd(surface, shirtOf);
   let people = [];
   const characters = screen.querySelector('#hero-dialog');
   const loadingHeroes = screen.querySelector('#hero-loading');
@@ -328,20 +329,21 @@ export function startTown(container, { profile, town, store, smallTown = false }
     town: townState, getData: () => economy, getTownVoice,
     isWorking: id => working.has(id), onCraft: craft, signal,
   });
-  // 依頼の顔は、街を歩くその人の3Dから、1人1回だけ絵にする。
   const faces = new Map();
   function getFace(residentId) {
     const character = characterFor(residentId);
-    if (!faces.has(character)) {
-      faces.set(character, view.ready.then(() => {
+    const shirt = shirtOf(residentId);
+    const key = `${character.id}:${shirt ?? ''}`;
+    if (!faces.has(key)) {
+      faces.set(key, view.ready.then(() => {
         if (signal.aborted) return null;
         const picture = document.createElement('canvas');
         picture.width = picture.height = 144;
-        view.portrait(character, picture, true);
+        view.portrait(character, picture, true, shirt);
         return picture.toDataURL();
       }));
     }
-    return faces.get(character);
+    return faces.get(key);
   }
   const questsUI = bindQuests(screen, {
     signal, getState: getQuestState, getItemName: itemName, getWorkplace, onLetter: showQuestHome, onClaim: claimQuest,

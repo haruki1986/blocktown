@@ -8,7 +8,7 @@ export function characterFor(residentId) {
   return residents[Number(residentId.slice(1)) % limit] ?? residents[0];
 }
 
-export function createCrowd(surface) {
+export function createCrowd(surface, shirtOf = () => undefined) {
   const poses = new Map();
 
   function update(walkers, player, dt) {
@@ -46,7 +46,7 @@ export function createCrowd(surface) {
       if (moving) pose.phase += time * pace;
       pose.amount += ((moving ? 0.72 : 0) - pose.amount) * ease;
       const y = surface.floorUnder(x, z, Math.max(from.y, to.y) + 0.3);
-      return { id, character: characterFor(id), x, y, z, ...pose };
+      return { id, character: characterFor(id), shirt: shirtOf(id), x, y, z, ...pose };
     });
   }
 

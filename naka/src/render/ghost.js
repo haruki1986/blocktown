@@ -58,7 +58,17 @@ function instanceBatches(parent, geometryFor, materialFor, place, renderOrder) {
     batches.clear();
   }
 
-  return { set, dispose };
+  function refreshShapes() {
+    for (const [key, { mesh }] of batches) {
+      const shape = geometryFor(key);
+      if (shape === mesh.geometry) continue;
+      mesh.geometry = shape;
+      mesh.material = materialFor(key);
+      mesh.computeBoundingSphere();
+    }
+  }
+
+  return { set, refreshShapes, dispose };
 }
 
 function previewEntry(world, block) {
@@ -71,10 +81,11 @@ function previewEntry(world, block) {
       height: ramp ? rampHeight : blockHeight(world, block),
     };
   }
-  return { block, turns: block.turns ?? 0, materialKey: block.kind, height: blockHeight(world, block) };
+  const materialKey = block.kind === 'kilnBrick' ? 'kilnFire' : block.kind;
+  return { block, turns: block.turns ?? 0, materialKey, height: blockHeight(world, block) };
 }
 
-export function createGhost(parent, world, { materials, geometryFor, placeBlock, entryAt }) {
+export function createGhost(parent, world, { materials, materialFor = key => materials[key], geometryFor, placeBlock, entryAt }) {
   const copies = new Map();
   const tint = new THREE.Color();
   const tile = new THREE.PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2);
@@ -88,8 +99,10 @@ export function createGhost(parent, world, { materials, geometryFor, placeBlock,
 
   function updateCopy(source, copy) {
     const map = allowed ? source.map : null;
-    if (copy.map !== map) {
+    const vertexColors = allowed && source.vertexColors;
+    if (copy.map !== map || copy.vertexColors !== vertexColors) {
       copy.map = map;
+      copy.vertexColors = vertexColors;
       copy.needsUpdate = true;
     }
     copy.opacity = allowed ? 0.6 : 0.4;
@@ -112,12 +125,12 @@ export function createGhost(parent, world, { materials, geometryFor, placeBlock,
     return copies.get(source);
   }
 
-  function materialFor(key) {
-    const original = materials[key];
+  function previewMaterial(key) {
+    const original = materialFor(key);
     return Array.isArray(original) ? original.map(cloneMaterial) : cloneMaterial(original);
   }
 
-  const preview = instanceBatches(parent, geometryFor, materialFor,
+  const preview = instanceBatches(parent, geometryFor, previewMaterial,
     (mesh, entry, index) => placeBlock(mesh, entry, index, 1), 1);
   const doomed = instanceBatches(parent, geometryFor, () => glow,
     (mesh, entry, index) => placeBlock(mesh, entry, index, 1.045), 1);
@@ -158,6 +171,11 @@ export function createGhost(parent, world, { materials, geometryFor, placeBlock,
     doomed.set((blocks ?? []).map(block => entryAt(cellKey(block)) ?? previewEntry(world, block)));
   }
 
+  function refreshShapes() {
+    preview.refreshShapes();
+    doomed.refreshShapes();
+  }
+
   function animate(now, reducedMotion) {
     const opacity = reducedMotion ? 0.55 : 0.43 + 0.22 * Math.cos(now * Math.PI / 500);
     if (glow.opacity !== opacity) glow.opacity = opacity;
@@ -174,5 +192,5 @@ export function createGhost(parent, world, { materials, geometryFor, placeBlock,
     glow.dispose();
   }
 
-  return { setGhost, setDoomed, animate, refreshMaps, dispose };
+  return { setGhost, setDoomed, animate, refreshMaps, refreshShapes, dispose };
 }

@@ -7,6 +7,12 @@ export const rampHeight = roadHeight + 1;
 export const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
+export function materialOf({ kind, building }) {
+  if (kind === 'kilnBrick' && building) return 'kilnFire';
+  if (kind === 'window' && !building) return 'windowFree';
+  return kind;
+}
+
 export function blockHeight(world, block) {
   if (block.kind === 'road') return roadHeight;
   if (block.kind !== 'water' || world.get(block.x, block.y + 1, block.z)?.kind === 'water') {
@@ -45,7 +51,7 @@ export function createCells(world, removed = new Map()) {
     const previousOrder = entry?.order;
     let materialKey, turns, height;
     if (block) {
-      materialKey = road ? `road:${road.shape}` : block.kind;
+      materialKey = road ? `road:${road.shape}` : materialOf(block);
       const isRamp = road?.shape === 'ramp';
       if (isRamp && (road.entries & 0b1010) !== 0) materialKey += `:${road.entries}`;
       turns = road?.turns ?? block.turns ?? 0;

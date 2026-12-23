@@ -23,7 +23,7 @@ export const LEVELS = {
 };
 
 export function unlockedTools(level) {
-  const tools = new Set(['grass', 'road', 'water', 'house', 'tree', 'erase']);
+  const tools = new Set(['grass', 'road', 'water', 'house', 'tree', 'erase', 'wall', 'window', 'roof', 'kilnBrick']);
   for (const [number, settings] of Object.entries(LEVELS)) {
     if (Number(number) > level) break;
     for (const tool of settings.unlock ?? []) tools.add(tool);

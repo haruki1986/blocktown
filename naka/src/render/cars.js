@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { thingMaterial } from '../inside/things.js';
 import { roadNeighbors } from '../world/roads.js';
 
 const limit = 5;
@@ -31,6 +32,8 @@ export function createCars(scene, world, roadHeight) {
   scene.add(mesh);
 
   const matrix = new THREE.Matrix4();
+  const rotation = new THREE.Euler(0, 0, 0, 'YZX');
+  let rest;
   let roadVersion;
   let routes = [];
   let count = 0;
@@ -78,6 +81,10 @@ export function createCars(scene, world, roadHeight) {
   function animate(now, reducedMotion) {
     mesh.count = Math.min(count, routes.length);
     mesh.visible = mesh.count > 0;
+    if (rest) {
+      rest.count = mesh.count;
+      rest.visible = mesh.visible;
+    }
     if (!mesh.visible) return;
     for (let i = 0; i < mesh.count; i++) {
       const route = routes[i];
@@ -89,21 +96,49 @@ export function createCars(scene, world, roadHeight) {
       const t = reverse ? 1 - fraction : fraction;
       const dx = to.x - from.x;
       const dz = to.z - from.z;
-      const y = t < 0.5 ? THREE.MathUtils.lerp(from.center, edge, t * 2)
+      const firstHalf = t < 0.5;
+      const y = firstHalf ? THREE.MathUtils.lerp(from.center, edge, t * 2)
         : THREE.MathUtils.lerp(edge, to.center, t * 2 - 1);
-      matrix.makeRotationY(Math.atan2(-dz, dx) + (reverse ? Math.PI : 0));
+      const rise = firstHalf ? edge - from.center : to.center - edge;
+      const pitch = Math.atan2((reverse ? -2 : 2) * rise, Math.hypot(dx, dz));
+      rotation.set(0, Math.atan2(-dz, dx) + (reverse ? Math.PI : 0), pitch);
+      matrix.makeRotationFromEuler(rotation);
       matrix.setPosition(from.x + dx * t, y, from.z + dz * t);
       mesh.setMatrixAt(i, matrix);
+      rest?.setMatrixAt(i, matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (rest) rest.instanceMatrix.needsUpdate = true;
+  }
+
+  function setModels(models) {
+    const body = models.get('carBody');
+    const parts = models.get('carRest');
+    if (!body || !parts) return;
+    mesh.geometry = body;
+    mesh.material = thingMaterial;
+    if (rest) {
+      rest.geometry = parts;
+    } else {
+      rest = new THREE.InstancedMesh(parts, thingMaterial, limit);
+      rest.instanceMatrix.copy(mesh.instanceMatrix);
+      rest.frustumCulled = false;
+      rest.count = mesh.count;
+      rest.visible = mesh.visible;
+      scene.add(rest);
+    }
   }
 
   function dispose() {
     scene.remove(mesh);
     mesh.dispose();
+    if (rest) {
+      scene.remove(rest);
+      rest.dispose();
+    }
     geometry.dispose();
     material.dispose();
   }
 
-  return { sync, setTraffic, animate, dispose };
+  return { sync, setTraffic, setModels, animate, dispose };
 }

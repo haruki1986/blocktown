@@ -9,6 +9,7 @@ export const TOOL_GROUPS = [
   { label: '食べもの', tools: ['farm', 'fishport', 'ranch', 'orchard', 'apiary', 'saltpan'] },
   { label: '工場', tools: ['brickworks', 'glassworks', 'bakery'] },
   { label: 'くらしを 守る', tools: ['gomibako', 'collection', 'recycle', 'busstop', 'signal', 'levee', 'pond', 'hospital', 'purifier', 'thermal', 'solar', 'windmill'] },
+  { label: 'ブロック', tools: ['wall', 'window', 'roof', 'kilnBrick'] },
 ];
 
 const unlockLevels = new Map(Object.entries(LEVELS).flatMap(([level, { unlock = [] }]) =>

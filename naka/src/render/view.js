@@ -11,6 +11,7 @@ import { CUT, fieldOfView, HIDE, isCut, makeBoom, SOFT } from '../inside/camera.
 import { cadence } from '../inside/characters.js';
 import { createFigures, loadModels, portrait, releaseModels } from '../inside/figures.js';
 import { applySkin } from '../inside/skins.js';
+import { loadThings, pickAsBox, thingMaterial } from '../inside/things.js';
 import { pickPerson as hitPerson } from '../inside/person.js';
 import { inReach } from '../inside/place.js';
 import { cameraRoom } from '../inside/walk.js';
@@ -132,17 +133,19 @@ export function createView(canvas, world, { surface }) {
   };
   const materials = makeMaterials();
   const cut = { value: new THREE.Vector3() };
-  for (const kind of SOFT) {
-    for (const material of [materials[kind]].flat()) seeThrough(material, cut);
-  }
+  for (const material of new Set([...SOFT].flatMap(kind => materials[kind]))) seeThrough(material, cut);
   const materialSet = new Set(Object.values(materials).flat());
-  const originalMaps = new Set([...materialSet].map(material => material.map));
   let disposed = false;
-  const ready = Promise.allSettled([loadModels(), applySkin(materials).finally(() => {
-    const maps = new Set([...materialSet].map(material => material.map));
-    for (const map of originalMaps) if (!maps.has(map)) map?.dispose();
-    if (disposed) for (const map of maps) if (!originalMaps.has(map)) map?.dispose();
-    if (!disposed) ghost.refreshMaps();
+  let things = new Map();
+  const ready = Promise.allSettled([loadModels(), applySkin(materials, () => disposed).then(applied => {
+    if (applied && !disposed) ghost.refreshMaps();
+  }), loadThings().then(models => {
+    if (disposed) return;
+    things = models;
+    for (const [key, mesh] of meshes) applyThing(mesh, key);
+    ghost.refreshShapes();
+    animals.setModels(models);
+    cars.setModels(models);
   })]).then(() => {});
   const appearing = new Map();
   const removed = new Map();
@@ -171,7 +174,7 @@ export function createView(canvas, world, { surface }) {
   const markers = createTownMarkers(scene);
   const overlays = new THREE.Object3D();
   scene.add(overlays);
-  const ghost = createGhost(overlays, world, { materials, geometryFor, placeBlock, entryAt: cells.at });
+  const ghost = createGhost(overlays, world, { materialFor, geometryFor, placeBlock, entryAt: cells.at });
   const floodGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const floodMaterial = new THREE.MeshBasicMaterial({
     color: 0x94dff7, opacity: 0.42, transparent: true, depthWrite: false,
@@ -286,7 +289,9 @@ export function createView(canvas, world, { surface }) {
 
   function setSeason(season) {
     materials.leaves.color.setRGB(...leafTints[season]);
-    materials.grass[2].color.setRGB(...(season === 'winter' ? [5.6, 2.45, 15] : [1, 1, 1]));
+    for (const material of [materials.grass[2], materials.parkGrass]) {
+      material.color.setRGB(...(season === 'winter' ? [5.6, 2.45, 15] : [1, 1, 1]));
+    }
   }
 
   function setFlood(cells) {
@@ -376,7 +381,20 @@ export function createView(canvas, world, { surface }) {
   function geometryFor(materialKey) {
     if (materialKey === 'road:ramp') return rampGeometry;
     if (materialKey.startsWith('road:ramp:')) return turningRampGeometry;
-    return shapedBlocks[materialKey] ?? geometry;
+    return things.get(materialKey) ?? shapedBlocks[materialKey] ?? geometry;
+  }
+
+  function materialFor(key) {
+    return things.has(key) ? thingMaterial : materials[key];
+  }
+
+  function applyThing(mesh, key) {
+    const shape = things.get(key);
+    if (!shape) return;
+    mesh.geometry = shape;
+    mesh.material = thingMaterial;
+    pickAsBox(mesh, geometry);
+    mesh.boundingSphere = boundsSphere;
   }
 
   function placeBlock(mesh, { block, turns, height: blockSize }, index, scale) {
@@ -417,11 +435,12 @@ export function createView(canvas, world, { surface }) {
           scene.remove(mesh);
           mesh.dispose();
         }
-        mesh = new THREE.InstancedMesh(geometryFor(materialKey), materials[materialKey],
+        mesh = new THREE.InstancedMesh(geometryFor(materialKey), materialFor(materialKey),
           Math.max(entries.length, capacity * 2, 16));
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.userData.materialKey = materialKey;
         mesh.boundingSphere = boundsSphere;
+        applyThing(mesh, materialKey);
         meshes.set(materialKey, mesh);
         scene.add(mesh);
         for (const entry of entries) writeInstance(entry);
@@ -522,7 +541,8 @@ export function createView(canvas, world, { surface }) {
       if (hit.face.normal.y > 0) return { x, y, z, normal: [0, 1, 0] };
       hit.object.getMatrixAt(hit.instanceId, matrix);
       point.copy(hit.face.normal).transformDirection(matrix);
-      return { x, y, z, normal: [point.x, point.y, point.z].map(value => Math.round(value) || 0) };
+      const normal = [point.x, point.y, point.z].map(value => Math.round(value) || 0);
+      return { x, y, z, normal, high: normal[1] === 0 && hit.point.y > y - 0.4 };
     }
     return null;
   }
@@ -613,6 +633,8 @@ export function createView(canvas, world, { surface }) {
     for (const mesh of meshes.values()) mesh.dispose();
     for (const map of new Set([...materialSet].map(material => material.map))) map?.dispose();
     for (const material of materialSet) material.dispose();
+    for (const shape of things.values()) shape.dispose();
+    if (things.size) thingMaterial.dispose();
     geometry.dispose();
     for (const shape of Object.values(shapedBlocks)) shape.dispose();
     rampGeometry.dispose();
@@ -627,7 +649,8 @@ export function createView(canvas, world, { surface }) {
     ready, setInside, setSky, resetCamera, setSeason, setFlood, setBroken, pickPerson, setPeopleMarks,
     setGhost: ghost.setGhost,
     setDoomed: ghost.setDoomed,
-    portrait: (character, thumbnail, faceOnly) => portrait(renderer, character, thumbnail, { faceOnly }),
+    portrait: (character, thumbnail, faceOnly, shirt) =>
+      portrait(renderer, character, thumbnail, { faceOnly, shirt, materialFor: figures.materialFor }),
     info: () => {
       const { calls, triangles } = renderer.info.render;
       return { calls, triangles };

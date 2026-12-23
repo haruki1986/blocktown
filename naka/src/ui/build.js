@@ -3,7 +3,8 @@ import { ROAD_LINE, buildingLine, roadLine } from '../inside/road-line.js';
 import { decideAction, needsQuiz } from '../play/actions.js';
 import { footprint, structureBlocks } from '../world/structures.js';
 
-const singleBlocks = new Set(['grass', 'road', 'water']);
+const stackBlocks = new Set(['wall', 'window', 'roof', 'kilnBrick']);
+const singleBlocks = new Set(['grass', 'road', 'water', ...stackBlocks]);
 const tapBuildings = new Set(['tree', 'flower', 'levee']);
 const emptyData = {};
 const tooFar = 'もうすこし 近づいてね';
@@ -56,7 +57,9 @@ export function createBuild({
       reason = tired ? tiredPick : rocks ? 'ひかる 岩を おしてね'
         : 'この 近くに 岩が ないよ。🗺️で 岩山を さがしてね';
     }
-    if (mode === 'block') reason ??= 'おきたい ところを おしてね';
+    if (mode === 'block') {
+      reason ??= stackBlocks.has(tool) ? 'ブロックの 上のほうを おすと 上に つめるよ' : 'おきたい ところを おしてね';
+    }
     const key = JSON.stringify([mode, tool, level, reason, canPlace, line, lineReady, doomed?.id, doomed?.leaving, pick]);
     if (key === barKey && unlocked === barUnlocked) return;
     barKey = key;
@@ -424,7 +427,11 @@ export function createBuild({
       if (reason) blocked(reason);
       else if (canBuild(at) && placeBuilding(at, undefined, true)) lastTap = { x, y, now };
     } else {
-      const action = decideAction({ tool: mode === 'erase' ? 'erase' : tool, hit, world, buildings });
+      // 目より高いブロックは上の面が見えないので、横の面の上のほうでも上に積める。
+      const onTop = mode === 'block' && stackBlocks.has(tool) && hit.high && !world.get(hit.x, hit.y + 1, hit.z);
+      const action = decideAction({
+        tool: mode === 'erase' ? 'erase' : tool, hit: onTop ? { ...hit, normal: [0, 1, 0] } : hit, world, buildings,
+      });
       if (action.type === 'placeBlock') {
         if (!inReach(play.player, action)) return outOfReach();
         blockAt(action);

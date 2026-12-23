@@ -195,6 +195,41 @@
         radial-gradient(circle at 25% 60%, #e7ad74 1.5px, transparent 2px),
         radial-gradient(circle at 45% 75%, #b3774c 1.5px, transparent 2px), #c88e58;
     }
+    .wall-icon, .window-icon, .roof-icon, .brick-icon { width: 1.15em; height: 1.15em; border-radius: 4px; }
+    .wall-icon {
+      border: 2px solid #c9a25f;
+      border-bottom-width: 5px;
+      background: radial-gradient(circle at 30% 30%, #fffdf3 2px, transparent 3px),
+        radial-gradient(circle at 70% 62%, #f3dba4 2px, transparent 3px), #fdedc4;
+    }
+    .window-icon {
+      border: 3px solid #a8652f;
+      background: linear-gradient(90deg, transparent 42%, #a8652f 42% 58%, transparent 58%),
+        linear-gradient(transparent 42%, #a8652f 42% 58%, transparent 58%),
+        linear-gradient(135deg, #d9f3ff 25%, #74c3ee 26%);
+    }
+    .roof-icon {
+      width: 1.5em;
+      border-radius: 2px;
+      background: radial-gradient(circle at 50% 0, #ee7d47 5px, #b34d22 5.5px 6.5px, transparent 7px) 0 0 / 8px 14px,
+        radial-gradient(circle at 50% 0, #f39460 5px, #b34d22 5.5px 6.5px, transparent 7px) 4px 7px / 8px 14px, #d9642f;
+      clip-path: polygon(24% 0, 76% 0, 100% 100%, 0 100%);
+    }
+    .brick-icon {
+      border: 2px solid #8f3a26;
+      background: linear-gradient(#f6dfc4, #f6dfc4) 50% 0 / 2px 33% no-repeat,
+        linear-gradient(#f6dfc4, #f6dfc4) 22% 50% / 2px 34% no-repeat, linear-gradient(#f6dfc4, #f6dfc4) 78% 50% / 2px 34% no-repeat,
+        linear-gradient(#f6dfc4, #f6dfc4) 50% 100% / 2px 33% no-repeat,
+        linear-gradient(#d9694a 29%, #f6dfc4 29% 38%, #d9694a 38% 62%, #f6dfc4 62% 71%, #d9694a 71%);
+    }
+    .levee-icon {
+      width: 1.5em;
+      height: 1.15em;
+      background: radial-gradient(circle at 48% 26%, #c3cad0 3px, transparent 3.6px), radial-gradient(circle at 62% 55%, #b4bcc3 4px, transparent 4.6px),
+        radial-gradient(circle at 42% 78%, #c3cad0 4px, transparent 4.6px), radial-gradient(circle at 80% 84%, #aab3bb 3.4px, transparent 4px),
+        linear-gradient(90deg, #54b5e8 34%, #7d8790 34%);
+      clip-path: polygon(0 28%, 34% 28%, 42% 0, 58% 0, 100% 100%, 0 100%);
+    }
     .player { display: flex; align-items: center; gap: 8px; }
     #message[data-kind="warn"]:not(:empty) { color: #80391e; background: #fff0d3; }
     header, footer { z-index: 2; }
@@ -724,7 +759,7 @@
         <button type="button" data-tool="quarry" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🪨</span>石切り場</button>
         <button type="button" data-tool="claypit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟤</span>ねん土ほり場</button>
         <button type="button" data-tool="sandpit" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🟨</span><span><ruby>砂<rt>すな</rt></ruby>ほり場</span></button>
-        <button type="button" data-tool="kiln" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span>かまど</button>
+        <button type="button" data-tool="kiln" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🔥</span>かまど</button>
         <button type="button" data-tool="workbench" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛠️</span>作業台</button>
         <button type="button" data-tool="mine" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🛤️</span>こう山</button>
         <button type="button" data-tool="farm" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌾</span>畑</button>
@@ -741,13 +776,17 @@
         <button type="button" data-tool="recycle" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">♻️</span>リサイクルセンター</button>
         <button type="button" data-tool="busstop" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚏</span>バスてい</button>
         <button type="button" data-tool="signal" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🚦</span>しんごう</button>
-        <button type="button" data-tool="levee" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🧱</span><span><ruby>堤防<rt>ていぼう</rt></ruby></span></button>
+        <button type="button" data-tool="levee" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon levee-icon" aria-hidden="true"></span><span><ruby>堤防<rt>ていぼう</rt></ruby></span></button>
         <button type="button" data-tool="pond" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">💧</span><ruby>遊<rt>ゆう</rt></ruby>水地</button>
         <button type="button" data-tool="hospital" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🩺</span>病院</button>
         <button type="button" data-tool="purifier" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">💧</span><span><ruby>浄水場<rt>じょうすいじょう</rt></ruby></span></button>
         <button type="button" data-tool="thermal" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🏭</span>火力発電所</button>
         <button type="button" data-tool="solar" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">☀️</span>太陽光パネル</button>
         <button type="button" data-tool="windmill" aria-pressed="false" hidden><span class="tool-lock" aria-label="かぎ">🔒</span><span class="icon" aria-hidden="true">🌀</span>風車</button>
+        <button type="button" data-tool="wall" aria-pressed="false" hidden><span class="icon wall-icon" aria-hidden="true"></span>かべ</button>
+        <button type="button" data-tool="window" aria-pressed="false" hidden><span class="icon window-icon" aria-hidden="true"></span>まど</button>
+        <button type="button" data-tool="roof" aria-pressed="false" hidden><span class="icon roof-icon" aria-hidden="true"></span>やね</button>
+        <button type="button" data-tool="kilnBrick" aria-pressed="false" hidden><span class="icon brick-icon" aria-hidden="true"></span>れんが</button>
       </div>
     </dialog>
     <dialog id="hero-dialog" class="profile-panel" aria-labelledby="hero-title">
