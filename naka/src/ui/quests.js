@@ -1,5 +1,5 @@
 import { appendRuby, plainRuby } from '../quiz/ruby.js';
-import { hairColors, shirtColors } from '../render/people.js';
+import { NEW_BUILDING_KINDS } from '../world/structures.js';
 import { metricNames, workText } from './economy.js';
 
 export const toolNames = {
@@ -15,6 +15,13 @@ export const toolNames = {
   levee: '{堤防|ていぼう}', pond: '遊水地',
   hospital: '病院', purifier: '{浄水場|じょうすいじょう}', thermal: '火力発電所', solar: '太陽光パネル', windmill: '風車',
 };
+const buildingTools = new Set(['house', 'tree', 'tower', 'shop', 'park', ...NEW_BUILDING_KINDS]);
+const buildingConditions = new Set(['working', 'count', 'near', 'connected']);
+
+export function questTool({ type, target }) {
+  return buildingConditions.has(type) && buildingTools.has(target) ? target : null;
+}
+
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
 function element(tag, text, className) {
@@ -22,14 +29,6 @@ function element(tag, text, className) {
   if (text) node.textContent = text;
   if (className) node.className = className;
   return node;
-}
-
-function portrait(resident) {
-  const face = element('span', '', 'quest-face');
-  face.setAttribute('aria-hidden', 'true');
-  face.style.setProperty('--shirt', shirtColors[resident.look.shirt]);
-  face.style.setProperty('--hair', hairColors[resident.look.hair]);
-  return face;
 }
 
 export function floodedProgressText(current, target) {
@@ -60,7 +59,9 @@ function questBadge(quest) {
   return [];
 }
 
-export function bindQuests(screen, { getState, getItemName, getWorkplace, onLetter, onClaim, signal }) {
+export function bindQuests(screen, {
+  getState, getItemName, getWorkplace, onLetter, onClaim, onBuild, getEasy, getUnlocked, getFace, signal,
+}) {
   const button = screen.querySelector('#quests-open');
   const count = screen.querySelector('#quest-count');
   const level = screen.querySelector('#town-level');
@@ -72,6 +73,13 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
   let listVersion;
   let active;
 
+  function portrait(resident) {
+    const face = element('span', '', 'quest-face');
+    face.setAttribute('aria-hidden', 'true');
+    getFace?.(resident.id).then(url => { if (url) face.style.backgroundImage = `url(${url})`; });
+    return face;
+  }
+
   function update() {
     const state = getState();
     level.textContent = `レベル${state.level}${state.remaining === null ? (state.loading ? '' : '　ぜんぶ クリア！') : `　あと${state.remaining}つ`}`;
@@ -80,7 +88,7 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
     if (dialog.open) updateList(state);
     if (active) {
       const entry = state.entries.find(item => item.questId === active.questId);
-      if (!entry || entry.residentId !== active.residentId) closeLetter();
+      if (!entry || entry.residentId !== active.residentId || (active.residentId != null && !entry.resident)) closeLetter();
       else updateLetterProgress(entry);
     }
   }
@@ -102,7 +110,7 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
     const { resident, quest, done } = entry;
     active = undefined;
     if (!resident && quest.condition.type !== 'metric') {
-      onLetter();
+      onLetter(undefined, focus);
       showLetter(element('p', noResident));
       return;
     }
@@ -136,9 +144,21 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
       const complete = element('button', 'できたよ');
       complete.type = 'button';
       complete.addEventListener('click', () => choose(questId, false));
-      active = { questId, residentId: entry.residentId, detail, complete, work, version: '' };
+      const kind = questTool(quest.condition);
+      const build = kind && onBuild && getEasy && getUnlocked ? element('button') : null;
+      if (build) {
+        build.type = 'button';
+        appendRuby(build, `${toolNames[kind]}を たてる`);
+        build.addEventListener('click', () => {
+          closeLetter();
+          onBuild(kind);
+        });
+      }
+      const digNote = quest.condition.type === 'dug' || quest.condition.type === 'found'
+        ? [element('p', 'ほる どうぐは じゅんびちゅうだよ')] : [];
+      active = { questId, residentId: entry.residentId, detail, complete, work, kind, build, version: '' };
       showLetter(sender, ...questBadge(quest), element('p', plainRuby(quest.text)),
-        element('strong', plainRuby(quest.goal)), detail, complete);
+        element('strong', plainRuby(quest.goal)), ...digNote, detail, complete, ...(build ? [build] : []));
       updateLetterProgress(entry);
     }
   }
@@ -146,7 +166,8 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
   function updateLetterProgress(entry) {
     const name = entry.quest.condition.item && getItemName(entry.quest.condition.item);
     const workplace = entry.resident && getWorkplace(entry.residentId);
-    const version = JSON.stringify([entry.current, entry.target, entry.done, name, workplace]);
+    const showBuild = Boolean(active.build && !entry.done && getEasy() && getUnlocked().has(active.kind));
+    const version = JSON.stringify([entry.current, entry.target, entry.done, name, workplace, showBuild]);
     if (version === active.version) return;
     active.version = version;
     if (entry.resident) {
@@ -155,6 +176,7 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
     }
     active.detail.replaceChildren(progress(entry, getItemName));
     active.complete.hidden = !entry.done;
+    if (active.build) active.build.hidden = !showBuild;
   }
 
   function showResident(id) {
@@ -166,11 +188,11 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
 
   function updateList({ entries, population, loading, remaining }) {
     const version = JSON.stringify([loading, population === 0, remaining === null,
-      entries.map(({ questId, residentId, done, current, quest }) =>
-        [questId, residentId, done, current, quest.condition.item && getItemName(quest.condition.item)])]);
+      entries.map(({ questId, residentId, resident, done, current, quest }) =>
+        [questId, residentId, Boolean(resident), done, current, quest.condition.item && getItemName(quest.condition.item)])]);
     if (version === listVersion) return;
     listVersion = version;
-    const focusedId = document.activeElement?.dataset.questId;
+    const focused = document.activeElement?.dataset;
     if (!entries.length) {
       list.replaceChildren(element('p', loading ? 'いらいを よんでいるよ'
         : remaining === null ? 'すごい！ いまの いらいを ぜんぶ かいけつしたよ。つぎの いらいを まっててね'
@@ -178,7 +200,10 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
     } else {
       const ordered = [...entries].sort((a, b) => Number(Boolean(b.quest.required)) - Number(Boolean(a.quest.required)));
       list.replaceChildren(...ordered.map(entry => {
+        const group = element('div', '', 'quest-panel-top');
         const row = element('button', '', 'quest-entry');
+        row.style.flex = '1';
+        row.style.minWidth = '0';
         row.type = 'button';
         row.dataset.questId = entry.questId;
         const { resident, quest } = entry;
@@ -190,16 +215,28 @@ export function bindQuests(screen, { getState, getItemName, getWorkplace, onLett
           element('span', plainRuby(quest.goal)));
         if (resident || isMetric) copy.append(progress(entry, getItemName));
         row.append(copy);
-        row.addEventListener('click', () => {
+        function open(focus) {
           dialog.close();
-          choose(entry.questId, true);
-        });
-        return row;
+          choose(entry.questId, focus);
+        }
+        row.addEventListener('click', () => open(true));
+        group.append(row);
+        if (entry.done && (resident || isMetric)) {
+          const report = element('button', 'できたよ');
+          report.type = 'button';
+          report.dataset.questId = entry.questId;
+          report.dataset.questReport = '';
+          report.addEventListener('click', () => open(false));
+          group.append(report);
+        }
+        return group;
       }));
     }
-    if (focusedId) {
-      const focused = [...list.children].find(row => row.dataset.questId === focusedId);
-      (focused ?? screen.querySelector('#quest-list-close')).focus();
+    if (focused?.questId) {
+      const group = [...list.children].find(item => item.firstElementChild?.dataset.questId === focused.questId);
+      const row = group?.firstElementChild;
+      const report = focused.questReport !== undefined ? row?.nextElementSibling : null;
+      (report ?? row ?? screen.querySelector('#quest-list-close')).focus();
     }
   }
 

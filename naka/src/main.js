@@ -1,4 +1,4 @@
-import { createBgm } from './audio/bgm.js';
+import { createBgm, TRACKS } from './audio/bgm.js';
 import { sharedAudio } from './audio/context.js';
 import { listMain } from './save/copy-main.js';
 import { SessionStore } from './save/session.js';
@@ -15,7 +15,7 @@ const base = deviceStorage();
 const storage = gameStorage();
 const store = new SessionStore(storage);
 const bgm = createBgm({
-  url: new URL('./audio/bgm.mp3', import.meta.url),
+  tracks: TRACKS.map(({ file, ...loop }) => ({ url: new URL(`./audio/${file}`, import.meta.url), ...loop })),
   getAudio: sharedAudio,
   fetch: window.fetch.bind(window),
   storage,
@@ -93,8 +93,8 @@ function play(activeStore, profile, town, remind = false) {
       activeStore.updateProfile(profile);
     },
     onReplace(replacement) {
-      const result = activeStore.saveTown(profile.id, replacement);
       game.stop();
+      const result = activeStore.saveTown(profile.id, replacement);
       delete profile.spot;
       play(activeStore, profile, replacement);
       if (!result.ok && !smallTown) warnUnsaved();

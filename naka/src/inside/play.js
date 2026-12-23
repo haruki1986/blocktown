@@ -34,17 +34,21 @@ export function steer({ player, points, easy, dt, state }) {
   return { input: still, done: true, stuck: false };
 }
 
-export function createPlay({ canvas, screen, view, surface, getBounds, start, hero, getEasy, onNote, signal }) {
+export function createPlay({ canvas, screen, view, surface, getBounds, start, hero, getEasy, onTap, onNote, signal }) {
   const stick = screen.querySelector('#stick');
   const jumpButton = screen.querySelector('#jump');
   const viewMode = screen.querySelector('#view-mode');
-  const actions = screen.querySelector('#walk-actions');
+  const rightButtons = screen.querySelector('#walk-actions');
+  const leftButtons = [screen.querySelector('#build-walk-actions'), screen.querySelector('#build-actions')];
+  const middleBoxes = ['#build-place', '#build-lay', '#erase-confirm', '#place-reason', '#erase-leaving']
+    .map(selector => screen.querySelector(selector));
   const keys = new Set();
   const pointers = new Map();
   const options = { signal };
   let player = { ...start, vy: 0, grounded: true };
   let shownY = start.y;
   let yaw = start.yaw;
+  let facing = null;
   let pitch = -0.12;
   let first = false;
   let lastFrame = null;
@@ -106,16 +110,21 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
     return result;
   }
 
+  function walkTo(target) {
+    if (stickX || stickZ || keys.size) return;
+    const easy = getEasy();
+    goal = { ...route(target, easy), target, easy, state: {} };
+  }
+
   function tap(x, y) {
+    if (onTap?.(x, y) === 'done') return;
     if (stickX || stickZ || keys.size) return;
     const hit = view.pickGround(x, y);
     if (!hit) return;
     const { x0, x1, z0, z1 } = getBounds();
     const tx = clamp(hit.x, x0 - 0.29, x1 + 0.29);
     const tz = clamp(hit.z, z0 - 0.29, z1 + 0.29);
-    const target = { x: tx, y: surface.floorUnder(tx, tz, hit.y + 1e-7), z: tz };
-    const easy = getEasy();
-    goal = { ...route(target, easy), target, easy, state: {} };
+    walkTo({ x: tx, y: surface.floorUnder(tx, tz, hit.y + 1e-7), z: tz });
   }
 
   stick.addEventListener('pointerdown', holdStick, options);
@@ -131,10 +140,16 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
   canvas.addEventListener('pointerdown', event => {
     if (paused() || event.button !== 0) return;
     const { pointerId, clientX: x, clientY: y } = event;
-    const rect = actions?.getBoundingClientRect();
+    // ボタンの間や、すぐ外をおしても、街をさわったことにしない。
+    const right = rightButtons?.getBoundingClientRect();
+    const left = leftButtons.map(box => box?.getBoundingClientRect()).find(rect => rect?.width);
+    const near = rect => rect && y >= rect.top - 10 && y <= rect.bottom + 10;
+    const onMiddle = middleBoxes.map(box => box?.getBoundingClientRect())
+      .some(rect => rect?.width && near(rect) && x >= rect.left - 10 && x <= rect.right + 10);
+    const onButtons = onMiddle || near(right) && x >= right.left - 10 || near(left) && x <= left.right + 10;
     const zone = zoneAt(x, y, {
       stick: stick.getBoundingClientRect(), jump: jumpButton.getBoundingClientRect(),
-      nav: { top: rect && x >= rect.left - 10 && y <= rect.bottom + 10 ? rect.top : Infinity },
+      nav: { top: onButtons ? -Infinity : Infinity },
     });
     if (zone === 'stick') holdStick(event);
     if (zone === 'jump') jump = true;
@@ -152,6 +167,7 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
     pointer.dragged = true;
     lookId ??= pointerId;
     if (lookId === pointerId) {
+      facing = null;
       yaw += dx * 0.005;
       pitch = clamp(pitch - dy * 0.005, -1.25, 1.25);
     }
@@ -219,12 +235,20 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
     };
   }
 
+  function turn(dt) {
+    if (facing === null) return;
+    const left = Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw));
+    if (Math.abs(left) < 0.01) facing = null;
+    else yaw += left * (1 - Math.exp(-8 * dt));
+  }
+
   return {
     advance(now) {
       const dt = lastFrame === null ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
       if (paused()) pause();
       else {
         lastFrame = now;
+        turn(dt);
         const wasY = player.y;
         player = walk(surface, getBounds(), player, { ...movement(dt), jump }, dt);
         if (dt) jump = false;
@@ -234,12 +258,16 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
       return { player, shownY, yaw, pitch, first, hero, dt: lastFrame === null ? 0 : dt };
     },
     get spot() { return { x: player.x, y: player.y, z: player.z, yaw }; },
+    get player() { return player; },
+    walkTo,
+    face({ x, z }) { facing = Math.atan2(x - player.x, player.z - z); },
     setHero(next) { hero = next; },
     goTo({ x, y, z, yaw: nextYaw }) {
       pause();
       player = { x, y, z, vy: 0, grounded: true };
       shownY = y;
       yaw = nextYaw ?? yaw;
+      facing = null;
       view.resetCamera();
     },
   };

@@ -1,10 +1,15 @@
-export const LOOP = { start: 0.1, seconds: 43.6356 };
+export const TRACKS = [
+  { file: 'bgm.mp3', start: 0.1, seconds: 43.6356, times: 3 },
+  { file: 'bgm-2.mp3' },
+  { file: 'bgm-3.mp3' },
+];
 export const VOLUME = 0.25;
 
 const storageKey = 'blocktown:bgm';
 const fadeSeconds = 0.3;
+const loopFadeSeconds = 2;
 
-export function createBgm({ url, getAudio, fetch, storage, document }) {
+export function createBgm({ tracks = [], getAudio, fetch, storage, document, random = Math.random }) {
   let enabled = true;
   try {
     enabled = storage?.getItem(storageKey) !== 'off';
@@ -15,23 +20,31 @@ export function createBgm({ url, getAudio, fetch, storage, document }) {
   let inTown = false;
   let availability;
   let audio;
-  let buffer;
+  let nextIndex;
+  let run;
+  let selecting;
+  let prepared;
+  let loadQueue = Promise.resolve();
   let playing;
   let fading;
 
   function available() {
-    availability ??= checkFile();
+    availability ??= checkFiles().then(found => {
+      if (!found) availability = undefined;
+      return found;
+    });
     return availability;
   }
 
-  async function checkFile() {
-    try {
-      return (await fetch(url, { method: 'HEAD' })).ok;
-    } catch {
-      // 通信が切れただけかもしれないので、次にもう一度調べる。
-      availability = undefined;
-      return false;
+  async function checkFiles() {
+    for (const { url } of tracks) {
+      try {
+        if ((await fetch(url, { method: 'HEAD' })).ok) return true;
+      } catch {
+        // 通信に失敗しても次の曲を調べる。
+      }
     }
+    return false;
   }
 
   function canPlay() {
@@ -43,10 +56,11 @@ export function createBgm({ url, getAudio, fetch, storage, document }) {
     try {
       await audio.resume();
     } catch {
-      // 自動再生が止められたら、次のタップで試す。
+      // 自動再生が拒まれたら次のタップで試す。
     }
     if (audio.state === 'running') {
       document.removeEventListener('pointerup', retryResume);
+      prefetch();
     }
   }
 
@@ -54,87 +68,162 @@ export function createBgm({ url, getAudio, fetch, storage, document }) {
     if (!canPlay()) return;
     if (audio.state === 'running') {
       document.removeEventListener('pointerup', retryResume);
+      prefetch();
     } else {
       void resume();
     }
   }
 
-  async function load(audio) {
+  async function load(index, signal) {
     try {
-      const response = await fetch(url);
-      if (!response.ok) return null;
-      return await audio.decodeAudioData(await response.arrayBuffer());
+      if (signal.aborted) return null;
+      const response = await fetch(tracks[index].url, { signal });
+      if (!response.ok || signal.aborted) return null;
+      const data = await response.arrayBuffer();
+      if (signal.aborted) return null;
+      const song = await audio.decodeAudioData(data);
+      return signal.aborted ? null : song;
     } catch {
       return null;
     }
   }
 
+  function prepare(index) {
+    if (!prepared) {
+      const controller = new AbortController();
+      // 中断できないデコードが残っていれば、終わってから次を読む。
+      const song = loadQueue.then(() => load(index, controller.signal));
+      loadQueue = song.then(() => {});
+      prepared = { song, controller };
+    }
+    return prepared.song;
+  }
+
+  function nextTrack(failed) {
+    for (let offset = 0; offset < tracks.length; offset++) {
+      const index = (nextIndex + offset) % tracks.length;
+      if (!failed.has(index)) return index;
+    }
+    return -1;
+  }
+
+  function prefetch() {
+    if (!playing || !canPlay() || audio.state !== 'running') return;
+    const index = nextTrack(run.failed);
+    if (index !== playing.index) void prepare(index);
+  }
+
   function disconnect({ source, volume }) {
+    source.onended = null;
     source.disconnect();
     volume.disconnect();
   }
 
-  async function play() {
-    if (!canPlay() || playing) return;
-    try {
-      audio ??= getAudio();
-      if (!audio) return;
-      // 読み込みを待つ前に、街を開くタップで再生を許可してもらう。
-      if (audio.state !== 'running') void resume();
-      if (!await available()) {
-        document.removeEventListener('pointerup', retryResume);
-        return;
-      }
-      if (!canPlay()) return;
-      buffer ??= load(audio);
-      const song = await buffer;
-      if (!song) {
-        buffer = undefined;
-        document.removeEventListener('pointerup', retryResume);
-        return;
-      }
-      if (!canPlay() || playing) return;
-
-      if (fading) {
-        disconnect(fading);
-        fading = undefined;
-      }
-      const source = audio.createBufferSource();
-      const volume = audio.createGain();
-      const loopEnd = LOOP.start + LOOP.seconds;
-      source.buffer = song;
-      source.loop = true;
-      source.loopStart = song.duration < loopEnd ? 0 : LOOP.start;
-      source.loopEnd = Math.min(song.duration, loopEnd);
-      volume.gain.setValueAtTime(VOLUME, audio.currentTime);
-      source.connect(volume).connect(audio.destination);
-      source.start();
-      playing = { source, volume };
-      if (audio.state !== 'running') document.addEventListener('pointerup', retryResume);
-    } catch {
-      document.removeEventListener('pointerup', retryResume);
-      // 再生できないときも遊べる。
+  function ended(track) {
+    if (playing === track) {
+      playing = undefined;
+      disconnect(track);
+      void play();
+    } else if (fading === track) {
+      fading = undefined;
+      disconnect(track);
     }
   }
 
+  function startSong(song, index) {
+    if (fading) {
+      const previous = fading;
+      fading = undefined;
+      disconnect(previous);
+      previous.source.stop();
+    }
+
+    const { start = 0, seconds, times } = tracks[index];
+    const source = audio.createBufferSource();
+    const volume = audio.createGain();
+    const time = audio.currentTime;
+    const track = { index, source, volume };
+    source.buffer = song;
+    source.onended = () => ended(track);
+    volume.gain.setValueAtTime(VOLUME, time);
+    source.connect(volume).connect(audio.destination);
+
+    if (times && seconds) {
+      const loopEnd = start + seconds;
+      source.loop = true;
+      source.loopStart = song.duration < loopEnd ? 0 : start;
+      source.loopEnd = Math.min(song.duration, loopEnd);
+      track.end = time + (source.loopEnd - source.loopStart) * times;
+      track.fadeAt = Math.max(time, track.end - loopFadeSeconds);
+      volume.gain.setValueAtTime(VOLUME, track.fadeAt);
+      volume.gain.linearRampToValueAtTime(0, track.end);
+      source.start(time, source.loopStart);
+      source.stop(track.end);
+    } else {
+      source.start(time);
+    }
+    playing = track;
+  }
+
+  async function play() {
+    const attempt = run;
+    if (!attempt || !canPlay() || playing || selecting === attempt || attempt.failed.size === tracks.length) return;
+    selecting = attempt;
+    try {
+      audio ??= getAudio();
+      if (!audio) return;
+      if (audio.state !== 'running') void resume();
+
+      let index = nextTrack(attempt.failed);
+      while (index !== -1) {
+        const song = await prepare(index);
+        if (run !== attempt || !canPlay()) return;
+        prepared = undefined;
+        if (song) {
+          startSong(song, index);
+          nextIndex = (index + 1) % tracks.length;
+          prefetch();
+          return;
+        }
+        attempt.failed.add(index);
+        index = nextTrack(attempt.failed);
+      }
+      document.removeEventListener('pointerup', retryResume);
+    } catch {
+      document.removeEventListener('pointerup', retryResume);
+      // 再生できないときも街で遊べる。
+    } finally {
+      if (selecting === attempt) selecting = undefined;
+    }
+  }
+
+  function begin() {
+    run = { failed: new Set() };
+    void available();
+    void play();
+  }
+
   function quiet() {
+    run = undefined;
+    prepared?.controller.abort();
+    prepared = undefined;
     document.removeEventListener('pointerup', retryResume);
     const track = playing;
     playing = undefined;
     if (!track) return;
 
-    const { source, volume } = track;
-    source.onended = () => {
-      if (fading === track) fading = undefined;
-      disconnect(track);
-    };
+    const { source, volume, end, fadeAt } = track;
     try {
       const time = audio.currentTime;
       if (document.hidden || audio.state !== 'running') {
         disconnect(track);
         source.stop();
       } else {
-        volume.gain.setValueAtTime(VOLUME, time);
+        const level = end !== undefined && time > fadeAt
+          ? VOLUME * Math.max(0, end - time) / (end - fadeAt)
+          : VOLUME;
+        volume.gain.cancelScheduledValues(time);
+        volume.gain.setValueAtTime(level, time);
         volume.gain.linearRampToValueAtTime(0, time + fadeSeconds);
         source.stop(time + fadeSeconds);
         fading = track;
@@ -150,10 +239,10 @@ export function createBgm({ url, getAudio, fetch, storage, document }) {
       try {
         if (playing) await audio.suspend();
       } catch {
-        // 音を止められない環境でも遊べる。
+        // 音を止められない場合でも遊べる。
       }
     } else if (canPlay()) {
-      if (playing) {
+      if (playing || (selecting && selecting === run && audio)) {
         void resume();
       } else {
         void play();
@@ -167,9 +256,10 @@ export function createBgm({ url, getAudio, fetch, storage, document }) {
     start() {
       if (inTown) return;
       inTown = true;
-      // メニューを開いたときに切りかえがあとから出て、ボタンの位置がずれないようにする。
-      void available();
-      void play();
+      nextIndex = Math.floor(random() * tracks.length);
+      // メニューを開く前に切りかえを表示できるか調べておく。
+      if (enabled) begin();
+      else void available();
     },
     stop() {
       inTown = false;
@@ -182,10 +272,10 @@ export function createBgm({ url, getAudio, fetch, storage, document }) {
         if (on) storage?.removeItem(storageKey);
         else storage?.setItem(storageKey, 'off');
       } catch {
-        // 読み書きできなくても、今の切りかえは有効。
+        // 読み書きできなくても今は切りかえられる。
       }
-      if (on) void play();
-      else quiet();
+      if (!on) quiet();
+      else if (inTown) begin();
     },
   };
 }

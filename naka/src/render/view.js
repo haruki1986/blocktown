@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { createCars } from './cars.js';
+import { blockHeight, cellKey, createCells, rampHeight, roadHeight } from './cells.js';
+import { createGhost } from './ghost.js';
 import { cameraPosition } from '../play/camera.js';
 import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
-import { roadShape } from '../world/roads.js';
-import { WATER_RANGE } from '../world/water.js';
 import { makeMaterials } from './textures.js';
 import { createAnimals } from './animals.js';
 import { createTownMarkers } from './town-markers.js';
@@ -11,16 +11,14 @@ import { CUT, fieldOfView, HIDE, isCut, makeBoom, SOFT } from '../inside/camera.
 import { cadence } from '../inside/characters.js';
 import { createFigures, loadModels, portrait, releaseModels } from '../inside/figures.js';
 import { applySkin } from '../inside/skins.js';
+import { pickPerson as hitPerson } from '../inside/person.js';
 import { cameraRoom } from '../inside/walk.js';
 
 const animationTime = 150;
 const baseFov = 52;
-const roadHeight = 0.2;
-const rampHeight = roadHeight + 1;
 // Instance colors multiply the texture in linear RGB.
 const lowerRockColor = new THREE.Color(0.78, 0.83, 0.72);
 const upperRockColor = new THREE.Color(2, 1.15, 0.6);
-const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 const faces = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 const shineInterval = 500;
 const shineBrightness = 1.3;
@@ -141,10 +139,13 @@ export function createView(canvas, world, { surface }) {
     const maps = new Set([...materialSet].map(material => material.map));
     for (const map of originalMaps) if (!maps.has(map)) map?.dispose();
     if (disposed) for (const map of maps) if (!originalMaps.has(map)) map?.dispose();
+    if (!disposed) ghost.refreshMaps();
   })]).then(() => {});
-  const batches = new Map();
   const appearing = new Map();
   const removed = new Map();
+  const cells = createCells(world, removed);
+  const meshes = new Map();
+  const boundsSphere = new THREE.Sphere();
   const matrix = new THREE.Matrix4();
   const instanceScale = new THREE.Vector3();
   const rockColor = new THREE.Color();
@@ -153,6 +154,7 @@ export function createView(canvas, world, { surface }) {
   const point = new THREE.Vector3();
   const figures = createFigures(scene);
   const figureList = [];
+  let peopleMarks = new Map();
   const avatar = { character: null, x: 0, y: 0, z: 0, facing: 0, phase: 0, amount: 0 };
   const eye = new THREE.Vector3();
   const direction = new THREE.Vector3();
@@ -164,6 +166,9 @@ export function createView(canvas, world, { surface }) {
   const animals = createAnimals(scene);
   const cars = createCars(scene, world, roadHeight);
   const markers = createTownMarkers(scene);
+  const overlays = new THREE.Object3D();
+  scene.add(overlays);
+  const ghost = createGhost(overlays, world, { materials, geometryFor, placeBlock, entryAt: cells.at });
   const floodGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const floodMaterial = new THREE.MeshBasicMaterial({
     color: 0x94dff7, opacity: 0.42, transparent: true, depthWrite: false,
@@ -176,7 +181,8 @@ export function createView(canvas, world, { surface }) {
   let digHighlight = false;
   let digHighlightStart = 0;
   let rocksLit = false;
-  let exposedRocks = [];
+  let highestRock = 2;
+  let exposedRocks = new Set();
   let width = 0;
   let height = 0;
   let pixelRatio = 0;
@@ -255,6 +261,12 @@ export function createView(canvas, world, { surface }) {
     }
     if (back >= HIDE && hero) figureList.push(avatar);
     figures.set(figureList);
+    markers.setPeople(peopleMarks, figureList, overlays);
+  }
+
+  function setPeopleMarks(marks) {
+    peopleMarks = new Map(marks);
+    markers.setPeople(peopleMarks, figureList, overlays);
   }
 
   function resetCamera() {
@@ -296,28 +308,20 @@ export function createView(canvas, world, { surface }) {
     floodMesh.computeBoundingSphere();
   }
 
-  function updateBrokenColors({ mesh, entries }) {
-    if (!mesh.instanceColor && !entries.some(({ block }) => broken.has(block.building))) return;
-    for (const { block, index } of entries) {
-      mesh.setColorAt(index, broken.has(block.building) ? brokenColor : regularColor);
-    }
+  function writeBrokenColor(mesh, { block, index }) {
+    const isBroken = broken.has(block.building);
+    if (!isBroken && !mesh.instanceColor) return;
+    mesh.setColorAt(index, isBroken ? brokenColor : regularColor);
     mesh.instanceColor.needsUpdate = true;
   }
 
   function setBroken(ids) {
     broken = new Set(ids);
-    for (const [kind, batch] of batches) {
-      if (kind !== 'rock') updateBrokenColors(batch);
+    for (const [kind, entries] of cells.batches) {
+      if (kind === 'rock') continue;
+      const mesh = meshes.get(kind);
+      for (const entry of entries) writeBrokenColor(mesh, entry);
     }
-  }
-
-  function blockHeight(block) {
-    if (block.kind === 'road') return roadHeight;
-    if (block.kind !== 'water' || world.get(block.x, block.y + 1, block.z)?.kind === 'water') {
-      return BLOCKS[block.kind].height ?? 1;
-    }
-    const level = block.water?.level ?? WATER_RANGE + 1;
-    return 0.88 - (WATER_RANGE + 1 - level) * 0.11;
   }
 
   function exposedRock({ block, ghost }) {
@@ -325,14 +329,17 @@ export function createView(canvas, world, { surface }) {
       const neighbor = world.get(block.x + dx, block.y + dy, block.z + dz);
       if (!neighbor) return true;
       const { width = 1, depth = width } = BLOCKS[neighbor.kind];
-      return width < 1 || depth < 1 || (dy !== 1 && blockHeight(neighbor) < 1);
+      return width < 1 || depth < 1 || (dy !== 1 && blockHeight(world, neighbor) < 1);
     });
   }
 
   function writeRockColor(entry, lit) {
-    rockColor.lerpColors(lowerRockColor, upperRockColor, entry.rockShade);
+    const shade = Math.max(0, (entry.block.y - 1) / (highestRock - 1));
+    rockColor.lerpColors(lowerRockColor, upperRockColor, shade);
     if (lit) rockColor.multiplyScalar(shineBrightness);
-    entry.mesh.setColorAt(entry.index, rockColor);
+    const mesh = meshes.get('rock');
+    mesh.setColorAt(entry.index, rockColor);
+    mesh.instanceColor.needsUpdate = true;
   }
 
   function updateRockLight(now) {
@@ -340,9 +347,7 @@ export function createView(canvas, world, { surface }) {
     const lit = digHighlight && (reducedMotion.matches || phase % 2 === 0);
     if (lit === rocksLit) return;
     rocksLit = lit;
-    if (!exposedRocks.length) return;
     for (const entry of exposedRocks) writeRockColor(entry, lit);
-    exposedRocks[0].mesh.instanceColor.needsUpdate = true;
   }
 
   function setDigHighlight(enabled) {
@@ -351,93 +356,91 @@ export function createView(canvas, world, { surface }) {
     const now = performance.now();
     if (enabled) {
       digHighlightStart = now;
-      exposedRocks = batches.get('rock')?.entries.filter(exposedRock) ?? [];
+      exposedRocks = new Set(cells.batches.get('rock')?.filter(exposedRock));
     }
     updateRockLight(now);
-    if (!enabled) exposedRocks = [];
+    if (!enabled) exposedRocks.clear();
   }
 
-  function setInstance({ block, mesh, index, turns, height: blockSize }, scale) {
+  function geometryFor(materialKey) {
+    if (materialKey === 'road:ramp') return rampGeometry;
+    if (materialKey.startsWith('road:ramp:')) return turningRampGeometry;
+    return shapedBlocks[materialKey] ?? geometry;
+  }
+
+  function placeBlock(mesh, { block, turns, height: blockSize }, index, scale) {
     const { width = 1, depth = width } = BLOCKS[block.kind];
     matrix.makeRotationY(-turns * Math.PI / 2);
     matrix.scale(instanceScale.set(width * scale, blockSize * scale, depth * scale));
     matrix.setPosition(block.x, block.y - 1 + blockSize / 2, block.z);
     mesh.setMatrixAt(index, matrix);
+  }
+
+  function setInstance(entry, scale) {
+    const mesh = meshes.get(entry.materialKey);
+    placeBlock(mesh, entry, entry.index, scale);
     mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function writeInstance(entry) {
+    const effects = entry.ghost ? removed : appearing;
+    setInstance(entry, effects.get(entry.key)?.scale ?? 1);
+    if (entry.materialKey !== 'rock') writeBrokenColor(meshes.get(entry.materialKey), entry);
   }
 
   function sync(changedBlocks) {
     if (changedBlocks?.length === 0) return false;
-    const roads = [];
-    for (const batch of batches.values()) batch.entries.length = 0;
-    const add = (block, effect, ghost = false) => {
-      const road = block.kind === 'road' ? roadShape(world, block.x, block.y, block.z) : null;
-      if (road && !ghost) {
-        roads.push({ key: cellKey(block), block, road, covered: Boolean(world.get(block.x, block.y + 1, block.z)) });
-      }
-      const isRamp = road?.shape === 'ramp';
-      const hasSideEntries = isRamp && (road.entries & 0b1010) !== 0;
-      let materialKey = road ? `road:${road.shape}` : block.kind;
-      if (hasSideEntries) materialKey += `:${road.entries}`;
-      if (!batches.has(materialKey)) {
-        let batchGeometry = isRamp ? rampGeometry : (shapedBlocks[block.kind] ?? geometry);
-        if (hasSideEntries) batchGeometry = turningRampGeometry;
-        batches.set(materialKey, { entries: [], geometry: batchGeometry });
-      }
-      const { entries } = batches.get(materialKey);
-      const turns = road?.turns ?? block.turns ?? 0;
-      const height = isRamp ? rampHeight : blockHeight(block);
-      const entry = { block, height, index: entries.length, ghost, turns };
-      entries.push(entry);
-      if (effect) effect.entry = entry;
-    };
-    for (const effect of appearing.values()) effect.entry = undefined;
-    // Road shapes also depend on blocks one level above and below each road.
-    for (const block of world.all()) add(block, appearing.get(cellKey(block)));
-    for (const effect of removed.values()) add(effect.block, effect, true);
-
-    const { x0, x1, z0, z1 } = world.bounds;
-    const center = new THREE.Vector3((x0 + x1) / 2, MAX_HEIGHT / 2, (z0 + z1) / 2);
-    const radius = Math.hypot((x1 - x0) / 2 + 1, MAX_HEIGHT / 2 + 2, (z1 - z0) / 2 + 1);
-    for (const [materialKey, batch] of batches) {
-      const { entries } = batch;
-      const capacity = batch.mesh?.instanceMatrix.count ?? 0;
-      if (capacity < entries.length) {
-        if (batch.mesh) {
-          scene.remove(batch.mesh);
-          batch.mesh.dispose();
-        }
-        const material = materials[materialKey];
-        batch.mesh = new THREE.InstancedMesh(batch.geometry, material, Math.max(entries.length, capacity * 2, 16));
-        batch.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        batch.mesh.userData.materialKey = materialKey;
-        scene.add(batch.mesh);
-      }
-      const { mesh } = batch;
-      mesh.count = entries.length;
-      mesh.boundingSphere = new THREE.Sphere(center, radius);
-      for (const entry of entries) {
-        entry.mesh = mesh;
-        const effects = entry.ghost ? removed : appearing;
-        setInstance(entry, effects.get(cellKey(entry.block))?.scale ?? 1);
-      }
-      if (materialKey === 'rock') {
-        exposedRocks = [];
-        if (!entries.length) continue;
-        let highestRock = 2;
-        for (const { block } of entries) highestRock = Math.max(highestRock, block.y);
-        for (const entry of entries) {
-          entry.rockShade = Math.max(0, (entry.block.y - 1) / (highestRock - 1));
-          const exposed = digHighlight && exposedRock(entry);
-          if (exposed) exposedRocks.push(entry);
-          writeRockColor(entry, rocksLit && exposed);
-        }
-        mesh.instanceColor.needsUpdate = true;
-      } else if (mesh.instanceColor || broken.size) {
-        updateBrokenColors(batch);
-      }
+    const materialsChanged = changedBlocks ? cells.update(changedBlocks) : cells.rebuild();
+    if (!changedBlocks) {
+      const { x0, x1, z0, z1 } = world.bounds;
+      boundsSphere.center.set((x0 + x1) / 2, MAX_HEIGHT / 2, (z0 + z1) / 2);
+      boundsSphere.radius = Math.hypot((x1 - x0) / 2 + 1, MAX_HEIGHT / 2 + 2, (z1 - z0) / 2 + 1);
     }
-    return cars.sync(roads);
+    const recreated = new Set();
+    for (const materialKey of materialsChanged) {
+      const entries = cells.batches.get(materialKey);
+      let mesh = meshes.get(materialKey);
+      const capacity = mesh?.instanceMatrix.count ?? 0;
+      if (capacity < entries.length) {
+        if (mesh) {
+          scene.remove(mesh);
+          mesh.dispose();
+        }
+        mesh = new THREE.InstancedMesh(geometryFor(materialKey), materials[materialKey],
+          Math.max(entries.length, capacity * 2, 16));
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.userData.materialKey = materialKey;
+        mesh.boundingSphere = boundsSphere;
+        meshes.set(materialKey, mesh);
+        scene.add(mesh);
+        for (const entry of entries) writeInstance(entry);
+        recreated.add(materialKey);
+      }
+      if (mesh) mesh.count = entries.length;
+    }
+    for (const entry of cells.dirtyEntries) {
+      if (!recreated.has(entry.materialKey)) writeInstance(entry);
+    }
+
+    if (materialsChanged.has('rock') || digHighlight) {
+      const rocks = cells.batches.get('rock') ?? [];
+      const previousHighest = highestRock;
+      if (materialsChanged.has('rock')) {
+        highestRock = 2;
+        for (const { block } of rocks) highestRock = Math.max(highestRock, block.y);
+      }
+      const recolorAll = recreated.has('rock') || previousHighest !== highestRock;
+      const exposed = new Set();
+      for (const entry of rocks) {
+        const isExposed = digHighlight && exposedRock(entry);
+        if (isExposed) exposed.add(entry);
+        if (recolorAll || cells.dirtyEntries.has(entry) || (rocksLit && isExposed !== exposedRocks.has(entry))) {
+          writeRockColor(entry, rocksLit && isExposed);
+        }
+      }
+      exposedRocks = exposed;
+    }
+    return cells.roadsChanged && cars.sync([...cells.roads.values()]);
   }
 
   function pop(blocks, direction) {
@@ -449,28 +452,29 @@ export function createView(canvas, world, { surface }) {
       const effects = direction === 'in' ? appearing : removed;
       effects.set(key, { block, start, scale: direction === 'in' ? 1.16 : 1 });
     }
-    return sync();
+    return sync(blocks);
   }
 
   function animateBlocks(now) {
-    let rebuild = false;
+    const expired = [];
     for (const [key, effect] of appearing) {
       const t = Math.min(1, Math.max(0, (now - effect.start) / animationTime));
       effect.scale = 1 + 0.16 * (1 - t) * Math.cos(t * Math.PI * 2);
-      if (effect.entry) setInstance(effect.entry, effect.scale);
+      const entry = cells.at(key);
+      if (entry) setInstance(entry, effect.scale);
       if (t === 1) appearing.delete(key);
     }
     for (const [key, effect] of removed) {
       const t = Math.max(0, (now - effect.start) / animationTime);
       if (t >= 1) {
         removed.delete(key);
-        rebuild = true;
+        expired.push(effect.block);
       } else {
         effect.scale = t < 0.25 ? 1 + 0.7 * t : 1.175 * (1 - t) / 0.75;
-        setInstance(effect.entry, effect.scale);
+        setInstance(cells.at(key, true), effect.scale);
       }
     }
-    if (rebuild) sync();
+    if (expired.length) sync(expired);
   }
 
   function setRay(screenX, screenY) {
@@ -486,12 +490,11 @@ export function createView(canvas, world, { surface }) {
   }
 
   function blockHits() {
-    const meshes = [...batches.values()].map(batch => batch.mesh);
-    return raycaster.intersectObjects(meshes, false);
+    return raycaster.intersectObjects([...meshes.values()], false);
   }
 
   function hitEntry(hit) {
-    return batches.get(hit.object.userData.materialKey).entries[hit.instanceId];
+    return cells.batches.get(hit.object.userData.materialKey)[hit.instanceId];
   }
 
   function visibleBlock(hit) {
@@ -517,6 +520,13 @@ export function createView(canvas, world, { surface }) {
     return setRay(screenX, screenY) ? markers.pickBuilding(raycaster, 'ripe') : null;
   }
 
+  function pickPerson(screenX, screenY) {
+    if (!setRay(screenX, screenY)) return null;
+    const block = blockHits().find(visibleBlock);
+    const people = figureList.at(-1) === avatar ? figureList.slice(0, -1) : figureList;
+    return hitPerson(raycaster.ray, people, block?.distance);
+  }
+
   function pickBroken(screenX, screenY) {
     return setRay(screenX, screenY) ? markers.pickBuilding(raycaster, 'broken') : null;
   }
@@ -537,10 +547,17 @@ export function createView(canvas, world, { surface }) {
     return { x: rect.left + (point.x + 1) * rect.width / 2, y: rect.top + (1 - point.y) * rect.height / 2 };
   }
 
+  // 左右のボタンにかくれない所に見えているか。
+  function inView(x, y, z) {
+    point.set(x, y, z).project(camera);
+    return Math.abs(point.x) < 0.55 && Math.abs(point.y) < 0.9 && Math.abs(point.z) < 1;
+  }
+
   function render(now) {
     resize();
     animateBlocks(now);
     if (digHighlight) updateRockLight(now);
+    ghost.animate(now, reducedMotion.matches);
     animals.animate(now);
     cars.animate(now, reducedMotion.matches);
     markers.advance(now);
@@ -552,13 +569,16 @@ export function createView(canvas, world, { surface }) {
     resize();
     const picture = canvas.ownerDocument.createElement('canvas');
     const hasAvatar = figureList.at(-1) === avatar;
+    const overlaysVisible = overlays.visible;
     return captureTownPicture(canvas, picture, () => {
+      overlays.visible = false;
       scene.fog = null;
       cut.value.set(0, 0, 0);
       if (hasAvatar) figures.set(figureList.slice(0, -1));
       aimFromAbove(captureCamera, pose);
       renderer.render(scene, captureCamera);
     }, () => {
+      overlays.visible = overlaysVisible;
       scene.fog = fog;
       if (back >= HIDE) cut.value.copy(eye).applyMatrix4(camera.matrixWorldInverse);
       if (hasAvatar) figures.set(figureList);
@@ -573,10 +593,11 @@ export function createView(canvas, world, { surface }) {
     animals.dispose();
     cars.dispose();
     markers.dispose();
+    ghost.dispose();
     floodMesh?.dispose();
     floodGeometry.dispose();
     floodMaterial.dispose();
-    for (const { mesh } of batches.values()) mesh.dispose();
+    for (const mesh of meshes.values()) mesh.dispose();
     for (const map of new Set([...materialSet].map(material => material.map))) map?.dispose();
     for (const material of materialSet) material.dispose();
     geometry.dispose();
@@ -589,9 +610,11 @@ export function createView(canvas, world, { surface }) {
   resize();
   sync();
   return {
-    sync, pick, pickGround, pickHarvest, pickBroken, project, pop, render, capture, dispose, markers, setDigHighlight,
-    ready, setInside, setSky, resetCamera, setSeason, setFlood, setBroken,
-    portrait: (character, thumbnail) => portrait(renderer, character, thumbnail),
+    sync, pick, pickGround, pickHarvest, pickBroken, project, inView, pop, render, capture, dispose, markers, setDigHighlight,
+    ready, setInside, setSky, resetCamera, setSeason, setFlood, setBroken, pickPerson, setPeopleMarks,
+    setGhost: ghost.setGhost,
+    setDoomed: ghost.setDoomed,
+    portrait: (character, thumbnail, faceOnly) => portrait(renderer, character, thumbnail, { faceOnly }),
     info: () => {
       const { calls, triangles } = renderer.info.render;
       return { calls, triangles };

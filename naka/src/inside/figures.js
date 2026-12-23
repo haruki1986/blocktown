@@ -183,16 +183,17 @@ function srgbByte(byte) {
   return 255 * (linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055);
 }
 
-export function portrait(renderer, character, canvas2d, pose = {}) {
+export function portrait(renderer, character, canvas2d, { faceOnly = false } = {}) {
   const { width, height } = canvas2d;
   const context = canvas2d.getContext('2d');
   const scene = new THREE.Scene();
   const figures = createFigures(scene);
-  const halfHeight = 0.5;
+  const halfHeight = faceOnly ? 0.3 * character.scale : 0.5;
+  const middle = faceOnly ? 0.675 * character.scale : 0.445;
   const halfWidth = halfHeight * width / height;
   const camera = new THREE.OrthographicCamera(-halfWidth, halfWidth, halfHeight, -halfHeight, 0.1, 10);
-  camera.position.set(0.9, 0.8, -3);
-  camera.lookAt(0, 0.445, 0);
+  camera.position.set(0.9, middle + 0.355, -3);
+  camera.lookAt(0, middle, 0);
   const light = new THREE.DirectionalLight(0xffefd8, 1.45);
   light.position.set(-2, 4, -3);
   scene.add(light, new THREE.AmbientLight(0xffffff, 1));
@@ -204,7 +205,7 @@ export function portrait(renderer, character, canvas2d, pose = {}) {
   const clearColor = renderer.getClearColor(new THREE.Color());
   const clearAlpha = renderer.getClearAlpha();
   try {
-    figures.set([{ character, x: 0, y: 0, z: 0, facing: 0, phase: 0, amount: 0, ...pose }]);
+    figures.set([{ character, x: 0, y: 0, z: 0, facing: 0, phase: 0, amount: 0 }]);
     renderer.setRenderTarget(target);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();

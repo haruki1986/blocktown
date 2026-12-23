@@ -7,11 +7,13 @@ const style = {
   broken: { size: 38, background: '#e2f3f4', color: '#163e49', height: 0.52 },
   arrow: { size: 54, background: '#24767d', color: '#fffbee', height: 0.9 },
   delivery: { size: 38, background: '#e2f3f4', color: '#163e49', height: 0.56 },
+  person: { size: 38, background: '#ffe694', color: '#163e49', height: 0.36 },
 };
 const deliveryTime = 1800;
 
 export function createTownMarkers(scene) {
   const signs = new Map();
+  const peopleMarks = new Map();
   const textures = new Map();
   const deliveries = [];
   const tile = new THREE.PlaneGeometry(0.99, 0.99);
@@ -22,7 +24,7 @@ export function createTownMarkers(scene) {
   });
   let range;
 
-  function makeMarker(text, kind) {
+  function makeMarker(text, kind, parent = scene) {
     const key = `${kind}:${text}`;
     const { size, background, color, height } = style[kind];
     if (!textures.has(key)) {
@@ -50,17 +52,19 @@ export function createTownMarkers(scene) {
     }
     const texture = textures.get(key);
     texture.users++;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture.map, depthTest: false, depthWrite: false }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: texture.map, depthTest: kind === 'person', depthWrite: false,
+    }));
     const totalHeight = height * texture.map.image.height / (size + 22);
     sprite.scale.set(totalHeight * texture.aspect, totalHeight, 1);
     sprite.center.set(0.5, 0);
-    sprite.renderOrder = kind === 'arrow' || kind === 'home' ? 4 : kind === 'delivery' ? 3 : 2;
-    scene.add(sprite);
+    sprite.renderOrder = kind === 'person' ? 5 : kind === 'arrow' || kind === 'home' ? 4 : kind === 'delivery' ? 3 : 2;
+    parent.add(sprite);
     return { key, sprite };
   }
 
   function removeMarker({ key, sprite }) {
-    scene.remove(sprite);
+    sprite.removeFromParent();
     sprite.material.dispose();
     const texture = textures.get(key);
     if (--texture.users === 0) {
@@ -93,6 +97,27 @@ export function createTownMarkers(scene) {
       if (sprite.userData.kind === kind) candidates.push(sprite);
     }
     return raycaster.intersectObjects(candidates, false)[0]?.object.userData.buildingId;
+  }
+
+  function setPeople(marks, people, parent) {
+    const visible = new Set();
+    for (const { id, character, x, y, z } of people) {
+      const text = marks.get(id);
+      if (!text) continue;
+      visible.add(id);
+      let marker = peopleMarks.get(id);
+      if (marker?.key !== `person:${text}`) {
+        if (marker) removeMarker(marker);
+        marker = makeMarker(text, 'person', parent);
+        peopleMarks.set(id, marker);
+      }
+      marker.sprite.position.set(x, y + 1.1 * character.scale, z);
+    }
+    for (const [id, marker] of peopleMarks) {
+      if (visible.has(id)) continue;
+      removeMarker(marker);
+      peopleMarks.delete(id);
+    }
   }
 
   function setRange(cells) {
@@ -138,11 +163,13 @@ export function createTownMarkers(scene) {
     setRange([]);
     for (const { marker } of deliveries) removeMarker(marker);
     deliveries.length = 0;
+    for (const marker of peopleMarks.values()) removeMarker(marker);
+    peopleMarks.clear();
     // 看板の形は three.js の中で1つを使い回している。前の画面の記録を消す。
     new THREE.Sprite().geometry.dispose();
     tile.dispose();
     tileMaterial.dispose();
   }
 
-  return { setSigns, setRange, showDelivery, pickBuilding, advance, dispose };
+  return { setSigns, setRange, showDelivery, pickBuilding, setPeople, advance, dispose };
 }
