@@ -15,18 +15,23 @@ const productionInterval = 10;
 const incomeInterval = 20;
 
 export function placementProblem(kind, world, buildings, x, y, z, turns, data) {
+  return placementCheck(kind, world, buildings, data)(x, y, z, turns);
+}
+
+export function placementCheck(kind, world, buildings, data) {
   const near = data[kind]?.near;
   const floodBarrier = kind === 'levee' || kind === 'pond';
-  if (!near && !floodBarrier) return null;
-  const building = { kind, x, y, z, turns };
-  if (floodBarrier && footprint(building).some(({ x, y, z }) =>
-    world.get(x, y, z)?.kind === 'water' || world.get(x, y - 1, z)?.kind === 'water')) {
-    return '地面の 上に たててね';
-  }
-  if (!near) return null;
-  const resources = resourcesOf(near.kind, world, buildings).filter(resource => Math.abs(resource.y - y) <= near.radius);
-  if (resources.length && within(footprint(building), resources, near.radius)) return null;
-  return kind === 'purifier' ? '水の そばに たててね' : placementMessages[near.kind];
+  if (!near && !floodBarrier) return () => null;
+  const resources = near ? resourcesOf(near.kind, world, buildings) : [];
+  return (x, y, z, turns) => {
+    const cells = footprint({ kind, x, y, z, turns });
+    if (floodBarrier && cells.some(({ x, y, z }) =>
+      world.get(x, y, z)?.kind === 'water' || world.get(x, y - 1, z)?.kind === 'water')) {
+      return '地面の 上に たててね';
+    }
+    if (!near || within(cells, resources, near.radius)) return null;
+    return kind === 'purifier' ? '水の そばに たててね' : placementMessages[near.kind];
+  };
 }
 
 function resourcesOf(kind, world, buildings) {

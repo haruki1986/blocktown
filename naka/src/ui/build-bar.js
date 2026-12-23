@@ -1,8 +1,9 @@
 import { appendRuby } from '../quiz/ruby.js';
 import { LEVELS } from '../town/progress.js';
+import { PICK_MAX } from '../economy/dig.js';
 
 export const TOOL_GROUPS = [
-  { label: '道と {自然|しぜん}', tools: ['road', 'grass', 'water', 'tree', 'flower'] },
+  { label: '道と {自然|しぜん}', tools: ['road', 'grass', 'water', 'tree', 'flower', 'dig'] },
   { label: '家と 店', tools: ['house', 'shop', 'tower', 'school', 'park'] },
   { label: 'ざいりょう', tools: ['sawmill', 'quarry', 'claypit', 'sandpit', 'kiln', 'workbench', 'mine'] },
   { label: '食べもの', tools: ['farm', 'fishport', 'ranch', 'orchard', 'apiary', 'saltpan'] },
@@ -29,6 +30,7 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
   const strip = find('#strip-tools');
   const cost = find('#place-cost');
   const reason = find('#place-reason');
+  const power = find('#pick-power');
   const place = find('#build-place');
   const turn = find('#build-turn');
   const next = find('#build-next');
@@ -107,16 +109,18 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
 
   function show(stateToShow) {
     state = stateToShow;
-    const { mode, tool, reason: problem, canPlace, line: lineOn, lineReady, doomed } = state;
+    const { mode, tool, reason: problem, canPlace, line: lineOn, lineReady, doomed, pick } = state;
     const walking = mode === 'walk';
     const building = mode === 'build';
-    const road = mode === 'block' && tool === 'road';
+    const lining = mode === 'block' && (tool === 'road' || tool === 'levee');
     const erasing = mode === 'erase' && Boolean(doomed);
     bar.hidden = false;
     walkActions.hidden = !walking;
     bar.dataset.mode = mode;
     press(walk, walking);
     cost.hidden = !building && mode !== 'block';
+    power.hidden = pick === undefined;
+    if (!power.hidden) power.textContent = `⛏ ${pick}/${PICK_MAX}`;
     const message = walking ? '' : problem ?? '';
     if (reason.dataset.message !== message) {
       reason.dataset.message = message;
@@ -126,9 +130,9 @@ export function bindBuildBar(screen, { onMode, onTool, onPlace, onTurn, onNext, 
     place.hidden = turn.hidden = next.hidden = !building;
     place.toggleAttribute('data-unavailable', building && !canPlace);
     cancel.hidden = walking;
-    line.hidden = !road;
-    press(line, road && Boolean(lineOn));
-    lay.hidden = !(road && lineOn && lineReady);
+    line.hidden = !lining;
+    press(line, lining && Boolean(lineOn));
+    lay.hidden = !(lining && lineOn && lineReady);
     erase.hidden = !erasing;
     const warning = erasing && doomed.leaving ? `${doomed.leaving}が ひっこすよ` : '';
     if (leaving.textContent !== warning) leaving.textContent = warning;

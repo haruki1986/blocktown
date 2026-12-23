@@ -12,6 +12,7 @@ import { cadence } from '../inside/characters.js';
 import { createFigures, loadModels, portrait, releaseModels } from '../inside/figures.js';
 import { applySkin } from '../inside/skins.js';
 import { pickPerson as hitPerson } from '../inside/person.js';
+import { inReach } from '../inside/place.js';
 import { cameraRoom } from '../inside/walk.js';
 
 const animationTime = 150;
@@ -21,7 +22,9 @@ const lowerRockColor = new THREE.Color(0.78, 0.83, 0.72);
 const upperRockColor = new THREE.Color(2, 1.15, 0.6);
 const faces = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 const shineInterval = 500;
-const shineBrightness = 1.3;
+// 近くで見ても分かる、明るい黄色
+const rockShine = new THREE.Color(2.4, 2, 1.1);
+const rockGlow = new THREE.Color(1.8, 1.5, 0.9);
 const leafTints = {
   spring: [2.3, 1.5, 0.9], summer: [0.85, 0.95, 0.8],
   autumn: [5.2, 0.61, 0.2], winter: [4.6, 1.9, 6],
@@ -178,9 +181,10 @@ export function createView(canvas, world, { surface }) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let floodMesh;
   let broken = new Set();
-  let digHighlight = false;
+  let digger = null;
+  let digKey;
   let digHighlightStart = 0;
-  let rocksLit = false;
+  let rockLight = null;
   let highestRock = 2;
   let exposedRocks = new Set();
   let width = 0;
@@ -324,8 +328,8 @@ export function createView(canvas, world, { surface }) {
     }
   }
 
-  function exposedRock({ block, ghost }) {
-    return !ghost && block.y >= 1 && faces.some(([dx, dy, dz]) => {
+  function diggable({ block, ghost }) {
+    return !ghost && block.y >= 1 && inReach(digger, block) && faces.some(([dx, dy, dz]) => {
       const neighbor = world.get(block.x + dx, block.y + dy, block.z + dz);
       if (!neighbor) return true;
       const { width = 1, depth = width } = BLOCKS[neighbor.kind];
@@ -333,10 +337,10 @@ export function createView(canvas, world, { surface }) {
     });
   }
 
-  function writeRockColor(entry, lit) {
+  function writeRockColor(entry, light) {
     const shade = Math.max(0, (entry.block.y - 1) / (highestRock - 1));
     rockColor.lerpColors(lowerRockColor, upperRockColor, shade);
-    if (lit) rockColor.multiplyScalar(shineBrightness);
+    if (light) rockColor.multiply(light);
     const mesh = meshes.get('rock');
     mesh.setColorAt(entry.index, rockColor);
     mesh.instanceColor.needsUpdate = true;
@@ -344,22 +348,29 @@ export function createView(canvas, world, { surface }) {
 
   function updateRockLight(now) {
     const phase = Math.floor(Math.max(0, now - digHighlightStart) / shineInterval);
-    const lit = digHighlight && (reducedMotion.matches || phase % 2 === 0);
-    if (lit === rocksLit) return;
-    rocksLit = lit;
-    for (const entry of exposedRocks) writeRockColor(entry, lit);
+    const light = !digger ? null : reducedMotion.matches || phase % 2 === 0 ? rockShine : rockGlow;
+    if (light === rockLight) return;
+    rockLight = light;
+    lightRocks(light);
   }
 
-  function setDigHighlight(enabled) {
-    if (enabled === digHighlight) return;
-    digHighlight = enabled;
+  function lightRocks(light) {
+    for (const entry of exposedRocks) writeRockColor(entry, light);
+  }
+
+  // 届いて、ほれる岩だけを光らせ、その数を返す。4分の1マス動くか、街が変わったときだけ数え直す。
+  function setDigHighlight(player) {
+    const key = player && [player.x, player.y, player.z].map(value => Math.round(value * 4)).join() + `:${world.version}`;
+    if (key === digKey) return exposedRocks.size;
+    digKey = key;
     const now = performance.now();
-    if (enabled) {
-      digHighlightStart = now;
-      exposedRocks = new Set(cells.batches.get('rock')?.filter(exposedRock));
-    }
+    if (player && !digger) digHighlightStart = now;
+    if (rockLight) lightRocks(null);
+    digger = player && { ...player };
+    exposedRocks = new Set(digger ? cells.batches.get('rock')?.filter(diggable) : []);
+    if (rockLight) lightRocks(rockLight);
     updateRockLight(now);
-    if (!enabled) exposedRocks.clear();
+    return exposedRocks.size;
   }
 
   function geometryFor(materialKey) {
@@ -422,7 +433,7 @@ export function createView(canvas, world, { surface }) {
       if (!recreated.has(entry.materialKey)) writeInstance(entry);
     }
 
-    if (materialsChanged.has('rock') || digHighlight) {
+    if (materialsChanged.has('rock') || digger) {
       const rocks = cells.batches.get('rock') ?? [];
       const previousHighest = highestRock;
       if (materialsChanged.has('rock')) {
@@ -432,10 +443,10 @@ export function createView(canvas, world, { surface }) {
       const recolorAll = recreated.has('rock') || previousHighest !== highestRock;
       const exposed = new Set();
       for (const entry of rocks) {
-        const isExposed = digHighlight && exposedRock(entry);
+        const isExposed = Boolean(digger) && diggable(entry);
         if (isExposed) exposed.add(entry);
-        if (recolorAll || cells.dirtyEntries.has(entry) || (rocksLit && isExposed !== exposedRocks.has(entry))) {
-          writeRockColor(entry, rocksLit && isExposed);
+        if (recolorAll || cells.dirtyEntries.has(entry) || (rockLight && isExposed !== exposedRocks.has(entry))) {
+          writeRockColor(entry, isExposed ? rockLight : null);
         }
       }
       exposedRocks = exposed;
@@ -556,7 +567,7 @@ export function createView(canvas, world, { surface }) {
   function render(now) {
     resize();
     animateBlocks(now);
-    if (digHighlight) updateRockLight(now);
+    if (digger) updateRockLight(now);
     ghost.animate(now, reducedMotion.matches);
     animals.animate(now);
     cars.animate(now, reducedMotion.matches);
@@ -574,12 +585,14 @@ export function createView(canvas, world, { surface }) {
       overlays.visible = false;
       scene.fog = null;
       cut.value.set(0, 0, 0);
+      if (rockLight) lightRocks(null);
       if (hasAvatar) figures.set(figureList.slice(0, -1));
       aimFromAbove(captureCamera, pose);
       renderer.render(scene, captureCamera);
     }, () => {
       overlays.visible = overlaysVisible;
       scene.fog = fog;
+      if (rockLight) lightRocks(rockLight);
       if (back >= HIDE) cut.value.copy(eye).applyMatrix4(camera.matrixWorldInverse);
       if (hasAvatar) figures.set(figureList);
       renderer.render(scene, camera);

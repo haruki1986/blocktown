@@ -1,4 +1,11 @@
-import { structureBlocks } from './structures.js';
+import { footprint, structureBlocks } from './structures.js';
+
+function footprintBounds(building) {
+  const cells = footprint(building);
+  const xs = cells.map(cell => cell.x);
+  const zs = cells.map(cell => cell.z);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
 
 /**
  * @typedef {object} Building
@@ -40,26 +47,54 @@ export class Buildings {
     return building;
   }
 
-  rotate(id) {
+  turn(id, problemOf = () => null) {
     const building = this.#buildings.get(id);
-    if (!building) return false;
+    if (!building) return null;
 
     const { kind, x, y, z, turns } = building;
-    const nextTurns = (turns + 1) % 4;
-    const blocks = structureBlocks(kind, x, y, z, nextTurns, { id });
-    if (!this.#canPlace(blocks, id)) return false;
+    const before = { kind, x, y, z, turns };
+    const current = footprintBounds(before);
+    const order = turns % 2 === 0 ? 1 : -1;
+    let problem = null;
+    for (let step = 1; step <= 3; step++) {
+      const nextTurns = (turns + step) % 4;
+      const next = footprintBounds({ kind, x: 0, y, z: 0, turns: nextTurns });
+      const left = current.x0 - next.x0;
+      const right = current.x1 - next.x1;
+      const front = current.z0 - next.z0;
+      const back = current.z1 - next.z1;
+      const candidates = [];
+      for (let x = Math.min(left, right); x <= Math.max(left, right); x++) {
+        for (let z = Math.min(front, back); z <= Math.max(front, back); z++) {
+          const distance = (2 * x - left - right) ** 2 + (2 * z - front - back) ** 2;
+          candidates.push({ x, z, distance });
+        }
+      }
+      candidates.sort((a, b) => a.distance - b.distance || order * (a.x - b.x || a.z - b.z));
+      for (const { x, z } of candidates) {
+        const blocks = structureBlocks(kind, x, y, z, nextTurns, { id });
+        if (!this.#canPlace(blocks, id)) continue;
+        const after = { kind, x, y, z, turns: nextTurns };
+        const reason = problemOf({ id, ...after });
+        if (reason !== null) {
+          problem ??= reason;
+          continue;
+        }
 
-    this.#removeBlocks(building);
-    this.#putBlocks(id, blocks);
-    building.turns = nextTurns;
-    return true;
+        this.#removeBlocks(building, blocks);
+        this.#putBlocks(id, blocks);
+        Object.assign(building, after);
+        return { before, after };
+      }
+    }
+    return { problem: problem ?? 'まわりに ものが あって まわせないよ' };
   }
 
   remove(id) {
     const building = this.#buildings.get(id);
     if (!building) return false;
 
-    this.#removeBlocks(building, true);
+    this.#removeBlocks(building);
     return this.#buildings.delete(id);
   }
 
@@ -92,10 +127,15 @@ export class Buildings {
     for (const block of blocks) this.#world.set({ ...block, building: id });
   }
 
-  #removeBlocks({ id, kind, x, y, z, turns }, restoreFloor = false) {
-    for (const block of structureBlocks(kind, x, y, z, turns)) {
+  #removeBlocks({ id, kind, x, y, z, turns }, kept = []) {
+    const blocks = structureBlocks(kind, x, y, z, turns);
+    // 1マスずつ決めると、外す順番で水が地面に変わるので、先に全体で決める。
+    const wet = y === 0 && (blocks.some(block => block.y === 0 && this.#world.besideWater(block.x, block.z))
+      || kept.some(block => this.#world.get(block.x, block.y, block.z)?.kind === 'water'));
+    for (const block of blocks) {
       if (this.#world.get(block.x, block.y, block.z)?.building !== id) continue;
-      if (restoreFloor && block.y === 0) this.#world.eraseFloor(block.x, block.z);
+      if (kept.some(({ x, y, z }) => x === block.x && y === block.y && z === block.z)) continue;
+      if (block.y === 0) this.#world.eraseFloor(block.x, block.z, wet);
       else this.#world.remove(block.x, block.y, block.z);
     }
   }

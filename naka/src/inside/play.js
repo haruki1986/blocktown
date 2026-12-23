@@ -40,7 +40,7 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
   const viewMode = screen.querySelector('#view-mode');
   const rightButtons = screen.querySelector('#walk-actions');
   const leftButtons = [screen.querySelector('#build-walk-actions'), screen.querySelector('#build-actions')];
-  const middleBoxes = ['#build-place', '#build-lay', '#erase-confirm', '#place-reason', '#erase-leaving', '#tool-strip']
+  const middleBoxes = ['#build-place', '#build-lay', '#erase-confirm', '#place-reason', '#erase-leaving', '#near-card', '#tool-strip']
     .map(selector => screen.querySelector(selector));
   const keys = new Set();
   const pointers = new Map();
@@ -259,7 +259,7 @@ export function createPlay({ canvas, screen, view, surface, getBounds, start, he
     },
     get spot() { return { x: player.x, y: player.y, z: player.z, yaw }; },
     get player() { return player; },
-    walkTo,
+    walkTo, pause,
     face({ x, z }) { facing = Math.atan2(x - player.x, player.z - z); },
     setHero(next) { hero = next; },
     goTo({ x, y, z, yaw: nextYaw }) {

@@ -87,9 +87,8 @@ export function weatherLabel(season, today, forecast) {
   return `${seasonNames[season]} ${weatherIcons[today]}${tomorrow}`;
 }
 
-export function repairLabel(cost, itemName) {
-  const amounts = Object.entries(cost).map(([id, n]) => `${plainRuby(itemName(id))} ${n}`);
-  return `🔧 なおす（${amounts.length ? amounts.join('、') : 'ただ'}）`;
+export function costText(cost, itemName) {
+  return Object.entries(cost).map(([id, n]) => `${plainRuby(itemName(id))}\u00a0${n}`).join('、') || 'ただ';
 }
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -230,7 +229,7 @@ export function bindEconomy(screen, { town, getData, getTownVoice, isWorking, on
     appendRuby(quote, text);
   }
 
-  function showMetric(name) {
+  function showMetric(name, opener) {
     const current = element('strong');
     const reasons = element('ol', '', 'metric-sources');
     const power = element('p');
@@ -247,7 +246,7 @@ export function bindEconomy(screen, { town, getData, getTownVoice, isWorking, on
     page(metricNames[name], current, element('p', name === 'power' ? 'めあて 0' : `めあて ${METRIC_TARGET}より 下`),
       element('h3', name === 'power' ? 'どうして たりないの？' : 'どうして ふえるの？'), reasons,
       ...(name === 'power' ? [power] : []), element('h3', 'どんな {対策|たいさく}が ある？'), ...options, voice);
-    metricView = { name, current, reasons, power, voice, quote };
+    metricView = { name, current, reasons, power, voice, quote, opener };
     updateMetricPage();
   }
 
@@ -465,10 +464,12 @@ export function bindEconomy(screen, { town, getData, getTownVoice, isWorking, on
   screen.querySelector('#economy-close').addEventListener('click', () => dialog.close(), { signal });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    const opener = metricView?.opener;
     craftView = undefined;
     inventoryView = undefined;
     metricView = undefined;
+    if (opener?.isConnected && !opener.hidden) opener.focus({ preventScroll: true });
   }, { signal });
 
-  return { update, updateMetrics, showCraft, showFindQuiz };
+  return { update, updateMetrics, showCraft, showFindQuiz, showMetric };
 }

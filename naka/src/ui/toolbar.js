@@ -1,17 +1,21 @@
 import { sfx } from '../audio/sfx.js';
 import { cancelCrafts, startCraft, tickCraft } from '../economy/craft.js';
-import { restPick } from '../economy/dig.js';
+import { dig, restPick } from '../economy/dig.js';
 import { forgetBuilding as forgetFarm, growFarms, growthStage, harvest, isRipe } from '../economy/farm.js';
 import { runFactories } from '../economy/factory.js';
 import { tickFood } from '../economy/food.js';
 import { ITEM_LIMIT, canAfford, missing, pay, refund } from '../economy/inventory.js';
-import { isFacility, placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
+import { isFacility, placementCheck, placementProblem, roadNeeded, tick, workingSet } from '../economy/industry.js';
 import { heroes } from '../inside/characters.js';
 import { characterFor, createCrowd } from '../inside/people.js';
-import { inReach } from '../inside/place.js';
+import { buildingActions, buildingAhead } from '../inside/near.js';
+import { inReach, overlapsPeople } from '../inside/place.js';
 import { createPlay } from '../inside/play.js';
-import { safeSpot, startSpot } from '../inside/spot.js';
+import { ROAD_LINE } from '../inside/road-line.js';
+import { frontSpot, rockSpot, safeSpot, startSpot } from '../inside/spot.js';
 import { createSurface } from '../inside/surface.js';
+import { mapColumns, mapMarks } from '../inside/town-map.js';
+import { fits } from '../inside/walk.js';
 import { comparisonFor, dropOldestPicture, recordBuild, tickComparisons } from '../news/compare.js';
 import { ideaOwners, unseenChanges, validChanges, whoText } from '../news/news.js';
 import { addEntry, createEntry, createReply } from '../notes/notebook.js';
@@ -25,7 +29,7 @@ import { createView } from '../render/view.js';
 import { createLater } from '../save/later.js';
 import { fromTownSave, toTownSave } from '../save/save.js';
 import { gameStorage } from '../save/storage.js';
-import { floodRisk, forgetBuilding, resolveStorm, unusableIds } from '../town/disaster.js';
+import { floodRisk, forgetBuilding, repair, repairCost, resolveStorm, unusableIds } from '../town/disaster.js';
 import { ISSUES, tickRecur, visibleMetrics } from '../town/issues.js';
 import { assignJobs, workerCounts } from '../town/jobs.js';
 import { computeMetrics, METRIC_TARGET, movingInBlocked, troubledCount } from '../town/metrics.js';
@@ -40,9 +44,11 @@ import { WATER_INTERVAL_MS, WaterSim } from '../world/water.js';
 import { bindBuildBar } from './build-bar.js';
 import { createBuild } from './build.js';
 import { bindGuide, createGuide } from './guide.js';
+import { bindMap } from './map-panel.js';
 import { comparisonArticle, showNewsletter } from './newsletter.js';
+import { bindNearCard } from './near-card.js';
 import { notices } from './notices.js';
-import { bindEconomy, loadEconomy, townVoiceText, weatherLabel, workText } from './economy.js';
+import { bindEconomy, costText, loadEconomy, townVoiceText, weatherLabel, workText } from './economy.js';
 import { bindQuests, toolNames } from './quests.js';
 import { openQuiz } from './quiz.js';
 
@@ -165,7 +171,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
   updateNewsCount();
   const getTown = () => toTownSave(world, buildings, savedTurns, townState);
   const later = createLater(writeSave);
-  const settle = createLater(settleRoads, { wait: 300, most: 1000 });
+  const settle = createLater(settlePlacements, { wait: 300, most: 1000 });
   const notebook = { previousSession, addNote, markAsked, metricsNow };
   const cropStages = new Map();
   const buildingTurns = () => new Map(buildings.list().map(building => [building.id, building.turns]));
@@ -311,6 +317,11 @@ export function startTown(container, { profile, town, store, smallTown = false }
   let letterOpen = false;
   let guidedEntry;
   let guideTarget;
+  let tappedBuilding;
+  let shownBuilding;
+  let nearScan;
+  const buildBar = screen.querySelector('#build-bar');
+  const nearCard = bindNearCard(screen, { onAction: useNearAction, signal });
   const guide = createGuide();
   const guideUI = bindGuide(screen, { onClose: forgetHome, signal });
   const economyUI = bindEconomy(screen, {
@@ -335,6 +346,8 @@ export function startTown(container, { profile, town, store, smallTown = false }
   const questsUI = bindQuests(screen, {
     signal, getState: getQuestState, getItemName: itemName, getWorkplace, onLetter: showQuestHome, onClaim: claimQuest,
     onBuild: kind => build.selectTool(kind), getEasy, getUnlocked: () => unlocked, getFace,
+    onWhy: name => economyUI.showMetric(name, document.activeElement),
+    hasMetric: name => Number.isFinite(metrics?.[name]), onDig: goDig,
   });
   const bar = bindBuildBar(screen, {
     onMode: mode => build.setMode(mode), onTool: kind => { questsUI.closeLetter(); build.selectTool(kind); },
@@ -344,11 +357,64 @@ export function startTown(container, { profile, town, store, smallTown = false }
   const build = createBuild({
     world, buildings, view, play, bar, notices, getEasy, getUnlocked: () => unlocked, getLevel: () => townState.level,
     getData: () => economy?.buildings, getConnection, changed, blocked: placementBlocked, canBuild, placeBuilding,
-    quizBeforeBuilding, eraseBuilding, onWalkTap,
+    placeLine, lineLimit,
+    quizBeforeBuilding, eraseBuilding, onWalkTap, onDig: digAt, getPick: () => townState.pick,
     leavingNames: id => townState.residents.filter(resident => resident.home === id)
       .map(resident => `${resident.name}さん`).join('、'),
     onToolChange: kind => economyUI.update(buildingCost(kind), questEntries),
   });
+  bindMap(screen, { getMap, onGo: goOnMap, signal });
+
+  function mapRock() {
+    return unlocked.has('dig') ? rockSpot({ surface, world, player: play.player }) : null;
+  }
+
+  function getMap() {
+    return {
+      columns: mapColumns(world, buildings),
+      marks: mapMarks({
+        buildings, entries: questEntries, residents: townState.residents,
+        troubled: troubledHomes, broken: townState.broken,
+      }),
+      buildings, player: play.spot, rock: mapRock(),
+    };
+  }
+
+  function prepareTravel(spot) {
+    questsUI.closeLetter();
+    tappedBuilding = shownBuilding = nearScan = undefined;
+    nearCard.show(null);
+    build.cancel();
+    if (spot) play.goTo(spot);
+    else play.pause();
+  }
+
+  function goDig() {
+    const nearby = view.setDigHighlight(play.player);
+    const spot = nearby ? null : mapRock();
+    if (!nearby && !spot) {
+      if (build.tool !== 'dig') view.setDigHighlight(null);
+      notices.show('この 近くに 岩が ないよ。🗺️で 岩山を さがしてね');
+      return;
+    }
+    prepareTravel(spot);
+    build.selectTool('dig');
+    if (spot) saveSpot();
+  }
+
+  function goOnMap({ type, id }) {
+    const building = type === 'building' && buildings.list().find(building => building.id === id);
+    const spot = building ? frontSpot({ ...spotOptions, building }) : type === 'rock' ? mapRock() : null;
+    if (!spot) return;
+    prepareTravel(spot);
+    // こわれた建物の前に着いたら、すぐ「なおす」が押せるようにする。
+    if (building && actionsOf(building).some(action => action !== 'turn')) tappedBuilding = building;
+    if (building && walkers.get(guidedEntry?.residentId)?.home === building) {
+      stopGuide();
+      settleHome();
+    }
+    saveSpot();
+  }
 
   function showFirstGuide() {
     if (!profile.hero || characters.open || townState.guideShown) return;
@@ -506,6 +572,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
   }
 
   function refreshQuests(townChanged = false, metricsChanged = false) {
+    if (townChanged) nearScan = undefined;
     const workingChanged = syncWorking();
     if (questVersion !== world.version) {
       questVersion = world.version;
@@ -797,12 +864,16 @@ export function startTown(container, { profile, town, store, smallTown = false }
     const home = walkers.get(entry?.residentId)?.home;
     if (home && entry.resident && entry.quest.condition.type !== 'metric') {
       guidedEntry = entry;
-      const tiles = footprint(home);
-      const center = axis => (Math.min(...tiles.map(tile => tile[axis])) + Math.max(...tiles.map(tile => tile[axis]))) / 2;
-      guideTarget = { x: center('x'), z: center('z') };
+      guideTarget = guidePoint(home);
       guide.start(entry.resident);
     } else if (entry || focus !== undefined) stopGuide();
     settleHome();
+  }
+
+  function guidePoint(home) {
+    const tiles = footprint(home);
+    const center = axis => (Math.min(...tiles.map(tile => tile[axis])) + Math.max(...tiles.map(tile => tile[axis]))) / 2;
+    return { x: center('x'), z: center('z') };
   }
 
   function updateGuide(player, yaw) {
@@ -855,14 +926,14 @@ export function startTown(container, { profile, town, store, smallTown = false }
     view.markers.setSigns(signs);
   }
 
-  // 道の通いと街の数字は重いので、続けてしく間は待って1回にまとめる。
-  function settleRoads() {
+  // 道の通いと街の数字は重いので、続けて置く間は待って1回にまとめる。
+  function settlePlacements() {
     if (signal.aborted) return;
     syncCommutes(performance.now());
     refreshQuests(false, recalculateMetrics());
   }
 
-  function changed(blocks, direction, sound, buildingChanged = false) {
+  function changed(blocks, direction, sound, buildingChanged = false, deferMetrics = false) {
     water.wake();
     if (buildingChanged) turns = buildingTurns();
     const roadsChanged = view.pop(blocks, direction);
@@ -874,8 +945,14 @@ export function startTown(container, { profile, town, store, smallTown = false }
       applyFlood();
       syncBrokenSigns();
       syncJobs(now);
-    } else if (roadsChanged) settle.soon();
-    refreshQuests(false, buildingChanged && recalculateMetrics());
+    }
+    if (deferMetrics) {
+      settle.soon();
+      economyUI.update(buildingCost(build.tool), questEntries);
+    } else {
+      if (roadsChanged && !buildingChanged) settle.soon();
+      refreshQuests(false, buildingChanged && recalculateMetrics());
+    }
     sfx.play(sound);
     later.soon();
   }
@@ -883,6 +960,30 @@ export function startTown(container, { profile, town, store, smallTown = false }
   function placementBlocked(message = 'あいている上の面をえらんでね') {
     sfx.play('blocked');
     notices.show(plainRuby(message), { kind: 'info' });
+  }
+
+  function digAt({ x, y, z }) {
+    if (screen.querySelector('dialog[open]')) return false;
+    if (!economy) {
+      placementBlocked(economyLoading ? 'ざいりょうの データを よんでいるよ' : economyUnavailable);
+      return false;
+    }
+    const block = world.get(x, y, z);
+    const result = dig(townState, world, x, y, z, economy.finds);
+    if (!result.ok) return false;
+    const player = play.player;
+    if (player.grounded && player.y === y && Math.round(player.x) === x && Math.round(player.z) === z) {
+      const below = { ...player, y: surface.floorUnder(player.x, player.z, y) };
+      if (below.y < y && fits(surface, world.bounds, below)) play.goTo(below);
+    }
+    changed([block], 'out', 'erase');
+    view.markers.showDelivery(deliveryLabel(result.items) || 'いっぱい', [x, y - 0.5, z], performance.now());
+    if (result.found) {
+      const find = economy.finds.find(({ id }) => id === result.found);
+      notices.show('新しい ものを 見つけたよ！');
+      economyUI.showFindQuiz(find);
+    }
+    return true;
   }
 
   function canBuild({ kind, x, y, z, turns }, blockedMessage) {
@@ -908,6 +1009,18 @@ export function startTown(container, { profile, town, store, smallTown = false }
     return true;
   }
 
+  function lineLimit(kind) {
+    if (paidTools.has(kind) && !economy) return 0;
+    let limit = ROAD_LINE;
+    for (const [item, n] of Object.entries(buildingCost(kind))) {
+      if (n > 0) {
+        const count = item === 'money' ? townState.money : townState.items[item] ?? 0;
+        limit = Math.min(limit, Math.floor(count / n));
+      }
+    }
+    return limit;
+  }
+
   let weatherMetrics = {};
   function metricsUnder(weather) {
     if (weather === townState.weather.today) return metrics;
@@ -925,7 +1038,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
     return view.capture({ target: { x, z }, yaw, pitch: PITCH_SLANT, distance: 22 });
   }
 
-  function placeBuilding(action, blockedMessage) {
+  function putBuilding(action, blockedMessage) {
     const { kind, x, y, z, turns } = action;
     const metric = metrics && comparisonFor(kind, metrics, visibleMetrics(townState));
     let beforeView;
@@ -949,8 +1062,35 @@ export function startTown(container, { profile, town, store, smallTown = false }
       refill(townState, quests);
     }
     if (kind === 'ranch') syncAnimals();
-    changed(buildingBlocks(building), 'in', 'place', true);
     return building;
+  }
+
+  function placeBuilding(action, blockedMessage, deferMetrics = false) {
+    const building = putBuilding(action, blockedMessage);
+    if (building) changed(buildingBlocks(building), 'in', 'place', true, deferMetrics);
+    return building;
+  }
+
+  function placeLine(kind, cells) {
+    const blocks = [];
+    if (kind === 'road') {
+      for (const cell of cells) {
+        const block = { ...cell, kind };
+        world.set(block);
+        blocks.push(block);
+      }
+    } else {
+      for (const cell of cells) {
+        const action = { ...cell, kind, turns: 0 };
+        if (!canBuild(action)) break;
+        const building = putBuilding(action);
+        if (!building) break;
+        blocks.push(...buildingBlocks(building));
+      }
+    }
+    if (!blocks.length) return false;
+    changed(blocks, 'in', 'place', kind !== 'road', kind !== 'road');
+    return true;
   }
 
   async function quizBeforeBuilding(action, { active, solved, close }) {
@@ -1010,6 +1150,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
     const person = people.find(person => person.id === id);
     if (person) {
       if (!inReach(play.player, { ...person, y: person.y + 1 })) {
+        tappedBuilding = undefined;
         play.walkTo({ x: person.x, y: person.y, z: person.z });
         return 'done';
       }
@@ -1018,18 +1159,137 @@ export function startTown(container, { profile, town, store, smallTown = false }
     const star = facilities.get(view.pickHarvest(x, y));
     if (star) {
       const [x, y, z] = star.anchor;
-      if (inReach(play.player, { x, y, z }) && collectHarvest(star.building)) return 'done';
+      if (inReach(play.player, { x, y, z }) && collectHarvest(star.building)) {
+        tappedBuilding = undefined;
+        return 'done';
+      }
     }
-    const hit = view.pick(x, y);
-    if (!hit || !inReach(play.player, hit) || !economy) return 'walk';
-    const target = buildings.at(hit.x, hit.y, hit.z);
+    const brokenId = view.pickBroken(x, y);
+    const broken = brokenId && buildings.list().find(building => building.id === brokenId);
+    const hit = broken ? null : view.pick(x, y);
+    const target = broken || (hit && buildings.at(hit.x, hit.y, hit.z));
+    tappedBuilding = undefined;
     if (!target) return 'walk';
-    if (collectHarvest(target)) return 'done';
-    if (!unusable.has(target.id) && economy.buildings[target.kind]?.station) {
-      economyUI.showCraft(target);
+    if (!footprint(target).some(tile => inReach(play.player, tile))) {
+      if (!getEasy()) return 'walk';
+      play.walkTo(frontSpot({ ...spotOptions, building: target }));
       return 'done';
     }
-    return 'walk';
+    const actions = actionsOf(target);
+    if (!actions.length) return 'walk';
+    if (actions.includes('harvest') && collectHarvest(target)) return 'done';
+    if (actions.includes('craft')) economyUI.showCraft(target);
+    else if (!letterOpen) tappedBuilding = target;
+    return 'done';
+  }
+
+  function actionsOf(building) {
+    if (!economy) return [];
+    const { id, kind } = building;
+    return buildingActions({
+      kind, broken: brokenSigns.has(id), usable: !unusable.has(id),
+      ripe: isRipe(townState, building, economy.buildings), station: economy.buildings[kind]?.station,
+    });
+  }
+
+  function canShowNearCard() {
+    return buildBar.dataset.mode === 'walk' && !letterOpen && !screen.querySelector('dialog[open]');
+  }
+
+  function reachableBuilding(building, player) {
+    if (!building) return false;
+    const tiles = footprint(building);
+    const [{ x, y, z }] = tiles;
+    return buildings.at(x, y, z) === building && tiles.some(tile => inReach(player, tile));
+  }
+
+  function updateNearCard({ player, yaw }, now) {
+    shownBuilding = undefined;
+    if (!canShowNearCard()) {
+      tappedBuilding = undefined;
+      nearScan = undefined;
+      nearCard.show(null);
+      return;
+    }
+    if (!reachableBuilding(tappedBuilding, player)) tappedBuilding = undefined;
+    const { x, y, z } = player;
+    const cell = `${Math.round(x)}:${Math.round(y)}:${Math.round(z)}`;
+    if (!tappedBuilding && (!nearScan || now - nearScan.now >= 250
+      || nearScan.cell !== cell || nearScan.yaw !== yaw || nearScan.version !== world.version)) {
+      const ahead = buildingAhead({ player, yaw, buildings, actionsOf });
+      nearScan = { now, cell, yaw, version: world.version, ahead };
+    }
+    const building = tappedBuilding ?? nearScan?.ahead;
+    if (reachableBuilding(building, player)) {
+      const actions = actionsOf(building);
+      if (tappedBuilding ? actions.length : actions.some(action => action !== 'turn')) {
+        shownBuilding = building;
+        const { id, kind } = building;
+        const resident = kind === 'house' && townState.residents.find(person => person.home === id);
+        nearCard.show({
+          id, actions, title: resident ? `${resident.name}さんの 家` : toolNames[kind],
+          cost: actions.includes('repair') ? costText(repairCost(kind, economy.buildings, profile.difficulty), itemName) : '',
+        });
+        return;
+      }
+    }
+    nearCard.show(null);
+  }
+
+  function useNearAction(id, action) {
+    const building = shownBuilding;
+    if (building?.id !== id || !canShowNearCard() || !reachableBuilding(building, play.player)
+      || !actionsOf(building).includes(action)) return;
+    if (action === 'repair') {
+      const result = repair(townState, id, building.kind, economy.buildings, profile.difficulty);
+      if (!result.ok) {
+        placementBlocked(`${itemName(result.missing)}が たりないよ`);
+        return;
+      }
+      syncUnusable();
+      syncJobs(performance.now());
+      view.setBroken(townState.broken);
+      syncBrokenSigns();
+      refreshQuests(true, recalculateMetrics());
+      save();
+      sfx.play('claim');
+      notices.show('なおったよ！');
+    } else if (action === 'harvest') collectHarvest(building);
+    else if (action === 'craft') economyUI.showCraft(building);
+    else if (action === 'turn') turnBuilding(building);
+  }
+
+  function turnBuilding(building) {
+    const { id, kind } = building;
+    const check = placementCheck(kind, world, buildings, economy.buildings);
+    const occupants = [{ ...play.player, self: true }];
+    for (const { home, from, to, t = 0 } of walkers.values()) {
+      if (home.id === id) continue;
+      const x = from.x + (to.x - from.x) * t;
+      const z = from.z + (to.z - from.z) * t;
+      occupants.push({ x, y: surface.floorUnder(x, z, Math.max(from.y, to.y) + 0.3), z });
+    }
+    const result = buildings.turn(id, candidate => {
+      const { x, y, z, turns } = candidate;
+      const reason = check(x, y, z, turns);
+      if (reason) return reason;
+      const overlap = overlapsPeople(buildingBlocks(candidate), occupants, turns);
+      if (overlap === 'self') return 'じぶんが 立って いるよ。すこし はなれてね';
+      if (overlap === 'resident') return '人が 立って いるよ。ほかの ところに してね';
+      return null;
+    });
+    if (!result || result.problem) {
+      if (result) placementBlocked(result.problem);
+      return;
+    }
+    const before = getConnection();
+    const stage = cropStages.get(id);
+    turns.set(id, building.turns);
+    if (view.sync(buildingBlocks({ ...result.before, id }, stage))) commuteRoadVersion++;
+    if (kind === 'ranch') syncAnimals();
+    if (walkers.get(guidedEntry?.residentId)?.home === building) guideTarget = guidePoint(building);
+    changed(buildingBlocks(building, stage), 'in', 'turn', true);
+    if ([...getConnection()].some(key => !before.has(key))) notices.show('つながったよ！');
   }
 
   function eraseBuilding(id) {
@@ -1109,17 +1369,24 @@ export function startTown(container, { profile, town, store, smallTown = false }
       if (type === 'forecast') messages.push(forecastNotices[kind]);
       if (type === 'storm') {
         messages.push(kind === 'heavy' ? '大雨が ふって きたよ' : '台風が きたよ');
-        if (kind === 'heavy') {
+        if (kind === 'heavy' && profile.difficulty === 'easy') {
           messages.push('水に つかった たてものは、水が 引くまで つかえないよ');
         }
       }
       if (type === 'stormEnd') {
-        resolveStorm(townState, kind, { buildings, difficulty: 'easy', rand: Math.random });
+        const damaged = resolveStorm(townState, kind, { buildings, difficulty: profile.difficulty, rand: Math.random });
         if (kind === 'heavy') {
           view.setFlood(new Set());
           displayedFlood = undefined;
           messages.push(`雨が やんだよ。水に つかった たてものは ${townState.weather.lastFlooded}こ だったよ`);
         } else messages.push('台風が すぎたよ');
+        if (damaged.length) {
+          view.setBroken(townState.broken);
+          syncBrokenSigns();
+        }
+        if (townState.broken.length && profile.difficulty !== 'easy') {
+          messages.push(`こわれた たてものが ${townState.broken.length}こ あるよ。🗺️で さがして なおそう`);
+        }
         syncUnusable();
       }
     }
@@ -1241,6 +1508,7 @@ export function startTown(container, { profile, town, store, smallTown = false }
     for (const walker of walkers.values()) walker.t = Math.min(1, Math.max(0, (now - walker.stepStart) / stepTime));
     people = crowd.update(walkers.values(), inside.player, inside.dt);
     build.update({ ...inside, people, now });
+    updateNearCard(inside, now);
     updateGuide(inside.player, inside.yaw);
     view.setInside({ ...inside, people });
     view.render(now);

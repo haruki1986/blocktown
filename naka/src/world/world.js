@@ -56,11 +56,14 @@ export class World {
     return block;
   }
 
-  eraseFloor(x, z) {
+  besideWater(x, z) {
+    return floorNeighbors.some(([dx, dz]) => this.get(x + dx, 0, z + dz)?.kind === 'water');
+  }
+
+  eraseFloor(x, z, wet = this.besideWater(x, z)) {
     const block = this.get(x, 0, z);
     if (!block || block.kind === 'ground' || block.kind === 'water') return;
-    const besideWater = floorNeighbors.some(([dx, dz]) => this.get(x + dx, 0, z + dz)?.kind === 'water');
-    this.set(besideWater
+    this.set(wet
       ? { x, y: 0, z, kind: 'water', water: { level: WATER_RANGE + 1, source: true } }
       : { x, y: 0, z, kind: 'ground' });
     return block;

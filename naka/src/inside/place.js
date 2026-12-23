@@ -1,4 +1,4 @@
-import { placementProblem } from '../economy/industry.js';
+import { placementCheck, placementProblem } from '../economy/industry.js';
 import { BLOCKS, MAX_HEIGHT } from '../world/blocks.js';
 import { footprint, structureBlocks } from '../world/structures.js';
 import { BODY_HEIGHT, BODY_RADIUS } from './walk.js';
@@ -53,14 +53,34 @@ export function overlapsPeople(blocks, people, turns = 0) {
   return resident ? 'resident' : null;
 }
 
-export function checkPlace({ world, buildings, data, people, kind, x, y, z, turns }) {
-  const problem = placementProblem(kind, world, buildings, x, y, z, turns, data);
-  if (problem) return problem;
+export function checkPlace(options) {
+  const { world, buildings, data, kind, x, y, z, turns } = options;
+  return placementProblem(kind, world, buildings, x, y, z, turns, data) || spaceProblem(options);
+}
+
+function spaceProblem({ buildings, people, kind, x, y, z, turns }) {
   if (!buildings.canPlace(kind, x, y, z, turns)) return 'あいている上の面をえらんでね';
   const overlap = overlapsPeople(structureBlocks(kind, x, y, z, turns), people, turns);
   if (overlap === 'self') return 'じぶんが 立って いるよ。すこし はなれてね';
   if (overlap === 'resident') return '人が 立って いるよ。ほかの ところに してね';
   return null;
+}
+
+// 屋根の上のように目より高い面か、間に高い物があって、置く場所のどのマスも見えないか。
+export function isHidden({ world, player, spot, cells }) {
+  if (spot.y - 1 > player.y + 1.5) return true;
+  const y = Math.max(spot.y, 1, Math.round(player.y) + 1) + 1;
+  return cells.every(cell => {
+    const dx = cell.x - player.x;
+    const dz = cell.z - player.z;
+    const steps = Math.ceil(Math.hypot(dx, dz) * 4);
+    for (let i = 1; i < steps; i++) {
+      const x = Math.round(player.x + dx * i / steps);
+      const z = Math.round(player.z + dz * i / steps);
+      if (BLOCKS[world.get(x, y, z)?.kind]?.solid) return true;
+    }
+    return false;
+  });
 }
 
 export function aheadSpot({ world, player, yaw, kind }) {
@@ -94,6 +114,14 @@ export function nearbySpots({ world, buildings, data, people, player, kind, turn
   const { x0, x1, z0, z1 } = world.bounds;
   const base = footprint({ kind, x: 0, y: 0, z: 0, turns });
   const blocks = structureBlocks(kind, 0, 0, 0, turns);
+  const check = placementCheck(kind, world, buildings, data);
+  const tops = new Map();
+  const topAt = (x, z) => {
+    const key = (x - x0) + (z - z0) * (x1 - x0 + 1);
+    if (x < x0 || x > x1 || z < z0 || z > z1) return null;
+    if (!tops.has(key)) tops.set(key, columnTop(world, x, z));
+    return tops.get(key);
+  };
   const spots = [];
   for (let x = Math.max(x0, Math.ceil(player.x - REACH)); x <= Math.min(x1, player.x + REACH); x++) {
     for (let z = Math.max(z0, Math.ceil(player.z - REACH)); z <= Math.min(z1, player.z + REACH); z++) {
@@ -102,15 +130,17 @@ export function nearbySpots({ world, buildings, data, people, player, kind, turn
         return distance < 2 || distance > REACH;
       })) continue;
 
-      const top = columnTop(world, x, z);
+      const top = topAt(x, z);
       if (!top) continue;
       const water = top.kind === 'water';
       const spot = { x, y: placeY(top), z, turns };
       if (!inReach(player, spot) || !base.every(cell => {
-        const support = columnTop(world, x + cell.x, z + cell.z);
+        const support = topAt(x + cell.x, z + cell.z);
         return support?.y === top.y && (water ? support.kind === 'water' : BLOCKS[support.kind].solid);
       })) continue;
-      if (checkPlace({ world, buildings, data, people, kind, ...spot }) === null) spots.push(spot);
+      if (check(x, spot.y, z, turns) === null && spaceProblem({ buildings, people, kind, ...spot }) === null) {
+        spots.push(spot);
+      }
     }
   }
   const distance = ({ x, z }) => (x - player.x) ** 2 + (z - player.z) ** 2;

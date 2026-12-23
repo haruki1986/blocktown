@@ -1,19 +1,20 @@
-import { aheadSpot, checkPlace, frontCells, hitSpot, inReach, nearbySpots, overlapsPeople } from '../inside/place.js';
-import { roadLine } from '../inside/road-line.js';
+import { aheadSpot, checkPlace, frontCells, hitSpot, inReach, isHidden, nearbySpots, overlapsPeople } from '../inside/place.js';
+import { ROAD_LINE, buildingLine, roadLine } from '../inside/road-line.js';
 import { decideAction, needsQuiz } from '../play/actions.js';
-import { plainRuby } from '../quiz/ruby.js';
 import { footprint, structureBlocks } from '../world/structures.js';
 
 const singleBlocks = new Set(['grass', 'road', 'water']);
+const tapBuildings = new Set(['tree', 'flower', 'levee']);
 const emptyData = {};
 const tooFar = 'もうすこし 近づいてね';
 const tooNear = 'すこし はなれてね';
+const unseen = 'ここからは 見えないよ。すこし うごいてね';
 const noPlace = 'あいている上の面をえらんでね';
 const cannotBuildNow = 'ここには たてられなくなったよ';
+const tiredPick = 'つるはしを やすませてね。すこし まつと もどるよ';
 const cellKey = ({ x, y, z }) => `${x},${y},${z}`;
 const spotKey = spot => `${cellKey(spot)}:${spot.turns}`;
 const samePosition = (a, b) => a && b && a.x === b.x && a.y === b.y && a.z === b.z;
-const roadBlocks = cells => cells.map(cell => ({ ...cell, kind: 'road' }));
 
 function overlapProblem(blocks, people, turns) {
   const overlap = overlapsPeople(blocks, people, turns);
@@ -24,8 +25,8 @@ function overlapProblem(blocks, people, turns) {
 
 export function createBuild({
   world, buildings, view, play, bar, notices, getEasy, getUnlocked, getLevel, getData, getConnection,
-  changed, blocked, canBuild, placeBuilding, quizBeforeBuilding, eraseBuilding, leavingNames,
-  onWalkTap = () => 'walk', onToolChange = () => {},
+  changed, blocked, canBuild, placeBuilding, placeLine, lineLimit, quizBeforeBuilding, eraseBuilding, leavingNames,
+  onWalkTap = () => 'walk', onToolChange = () => {}, onDig, getPick,
 }) {
   let mode = 'walk';
   let tool;
@@ -33,8 +34,10 @@ export function createBuild({
   let preview, previewKey, placement, candidates, forward;
   let lastShape, shapeKey;
   let line, from, to, route;
+  let lineVersion, linePeople, shortage;
   let doomed, eraseHit, eraseVersion;
   let attempt;
+  let lastTap, tired;
   let people = [], sampledPeople = [];
   let sampleAt = -Infinity;
   let frameAt = -Infinity;
@@ -46,11 +49,19 @@ export function createBuild({
     const level = getLevel();
     const canPlace = mode === 'build' && Boolean(preview?.ok);
     const lineReady = Boolean(to && route?.cells.length);
-    const key = JSON.stringify([mode, tool, level, reason, canPlace, line, lineReady, doomed?.id, doomed?.leaving]);
+    const pick = mode === 'dig' ? getPick() : undefined;
+    if (mode === 'dig') {
+      const rocks = view.setDigHighlight(play.player);
+      if (pick > 0) tired = false;
+      reason = tired ? tiredPick : rocks ? 'ひかる 岩を おしてね'
+        : 'この 近くに 岩が ないよ。🗺️で 岩山を さがしてね';
+    }
+    if (mode === 'block') reason ??= 'おきたい ところを おしてね';
+    const key = JSON.stringify([mode, tool, level, reason, canPlace, line, lineReady, doomed?.id, doomed?.leaving, pick]);
     if (key === barKey && unlocked === barUnlocked) return;
     barKey = key;
     barUnlocked = unlocked;
-    bar.show({ mode, tool, unlocked, level, reason, canPlace, line, lineReady, doomed });
+    bar.show({ mode, tool, unlocked, level, reason, canPlace, line, lineReady, doomed, pick });
   }
 
   function ghost(next, key) {
@@ -66,15 +77,16 @@ export function createBuild({
   }
 
   function clearLine() {
-    from = to = route = undefined;
+    from = to = route = lineVersion = linePeople = shortage = undefined;
     ghost(null, undefined);
   }
 
   function setMode(next, kind) {
+    if (mode === 'dig' && next !== 'dig') view.setDigHighlight(null);
     mode = next;
     tool = kind;
     spot = forward = attempt = placement = candidates = undefined;
-    pinned = line = false;
+    pinned = line = tired = false;
     clearLine();
     clearDoomed();
     onToolChange(tool);
@@ -88,8 +100,9 @@ export function createBuild({
 
   function selectTool(kind) {
     const unlocked = getUnlocked();
-    if (!unlocked.has(kind) || kind === 'dig' || kind === 'erase') return;
-    setMode(singleBlocks.has(kind) ? 'block' : 'build', kind);
+    if (!unlocked.has(kind) || kind === 'erase') return;
+    if (kind === 'dig') return setMode('dig', kind);
+    setMode(singleBlocks.has(kind) || tapBuildings.has(kind) ? 'block' : 'build', kind);
     // 見えている所に置けないときは、置ける所のほうを向く。
     if (mode === 'build' && getEasy() && !preview.ok) {
       const [near] = search(spot.turns);
@@ -116,8 +129,10 @@ export function createBuild({
     if (!candidates || candidates.version !== world.version || candidates.data !== args.data
       || candidates.turns !== turns || candidates.people !== sampledPeople
       || (force && !samePosition(candidates.player, args.player))) {
+      const spots = nearbySpots({ ...args, turns }).map(spot => ({ spot, ...geometry(spot) }));
+      const seen = spots.filter(({ spot, cells }) => !isHidden({ world, player: args.player, spot, cells }));
       candidates = { version: world.version, data: args.data, turns, people: sampledPeople, player: args.player,
-        spots: nearbySpots({ ...args, turns }).map(spot => ({ spot, blocks: geometry(spot).blocks })) };
+        spots: seen.length ? seen : spots };
     }
     return candidates.spots;
   }
@@ -141,6 +156,11 @@ export function createBuild({
       ?? checkPlace({ ...args, ...shape.action });
   }
 
+  // 自分で選んだ所は、見えなくても置ける。
+  function sightProblem({ action, cells }, player) {
+    return !pinned && isHidden({ world, player, spot: action, cells }) ? unseen : null;
+  }
+
   function refreshBuilding() {
     const { player } = play;
     if (pinned && !attempt && !inReach(player, spot)) pinned = false;
@@ -154,7 +174,7 @@ export function createBuild({
       spot = candidate?.spot ?? ahead;
     }
     const data = getData() ?? emptyData;
-    const key = spotKey(spot);
+    const key = `${spotKey(spot)}:${pinned}`;
     const shape = shapeAt(spot);
     const range = reachProblem(spot, player, shape.blocks);
     if (!placement || placement.key !== key || placement.version !== world.version || placement.data !== data) {
@@ -163,7 +183,8 @@ export function createBuild({
     }
     if (placement.people === sampledPeople && placement.range === range && samePosition(placement.player, player)) return;
     Object.assign(placement, { people: sampledPeople, range, player });
-    const reason = range ?? placement.reason ?? overlapProblem(shape.blocks, withPlayer(sampledPeople), spot.turns);
+    const reason = range ?? placement.reason ?? overlapProblem(shape.blocks, withPlayer(sampledPeople), spot.turns)
+      ?? sightProblem(shape, player);
     ghost({ ...shape, reason, ok: !reason }, `building:${key}:${world.version}:${reason}`);
   }
 
@@ -227,7 +248,7 @@ export function createBuild({
     if (attempt) return;
     const shape = shapeAt(spot);
     const { action } = shape;
-    const reason = problem(shape, options(people));
+    const reason = problem(shape, options(people)) ?? sightProblem(shape, play.player);
     if (reason) return blocked(reason);
     if (!canBuild(action)) return;
     const current = {};
@@ -255,46 +276,71 @@ export function createBuild({
     return 'done';
   }
 
-  function roadSpot(hit) {
+  function lineSpot(hit) {
     const kind = world.get(hit.x, hit.y, hit.z)?.kind;
-    if (kind === 'road') return { x: hit.x, y: hit.y, z: hit.z };
+    if (tool === 'levee') {
+      const levee = buildings.at(hit.x, hit.y, hit.z);
+      if (levee?.kind === tool) return { x: levee.x, y: levee.y, z: levee.z };
+    } else if (kind === 'road') return { x: hit.x, y: hit.y, z: hit.z };
     const at = hitSpot(world, hit);
-    if (at.y === 0 && world.get(at.x, 0, at.z)?.kind === 'water') at.y = 1;
+    if (tool === 'road' && at.y === 0 && world.get(at.x, 0, at.z)?.kind === 'water') at.y = 1;
     return at;
   }
 
-  function refreshLine() {
-    route = roadLine(world, from, to ?? from);
-    const cells = to ? route.cells : [from];
-    const reason = route.reached ? null : 'ここまで しけるよ';
-    const blocks = roadBlocks(cells).map(block => ({ ...block, turns: 0 }));
-    ghost({ blocks, cells, front: [], ok: Boolean(route.cells.length || route.reached), reason }, lineKey());
+  function refreshLine(force = false) {
+    const levee = tool === 'levee';
+    const limit = levee ? lineLimit(tool) : undefined;
+    const key = `${cellKey(from)}:${to ? cellKey(to) : ''}:${world.version}:${limit}:${levee ? cellKey(play.player) : ''}`;
+    if (!force && key === lineVersion && (!levee || linePeople === sampledPeople)) return;
+    lineVersion = key;
+    linePeople = sampledPeople;
+    shortage = undefined;
+    let reason;
+    if (levee) {
+      const args = { ...options(force ? people : sampledPeople), from, to: to ?? from, limit };
+      if (!inReach(play.player, from) || (to && !inReach(play.player, { ...to, y: from.y }))) {
+        route = { cells: [], reached: false };
+        reason = tooFar;
+      } else {
+        route = buildingLine(args);
+        if (!route.reached && route.cells.length === limit && limit < ROAD_LINE) {
+          shortage = buildingLine({ ...args, limit: limit + 1 }).cells[limit];
+        }
+        if (shortage && limit === 0) reason = 'ざいりょうが たりないよ';
+        else if (shortage) reason = 'ここまで おけるよ。ざいりょうが たりないよ';
+        else if (!route.cells.length && !route.reached) reason = checkPlace({ ...args, ...from, turns: 0 });
+      }
+    } else route = roadLine(world, from, to ?? from);
+    reason ??= route.reached ? null : 'ここまで しけるよ';
+    const ok = Boolean(route.cells.length || route.reached);
+    const cells = !to && (!levee || ok) ? [from] : route.cells;
+    const blocks = levee ? cells.flatMap(({ x, y, z }) => structureBlocks(tool, x, y, z, 0))
+      : cells.map(cell => ({ ...cell, kind: tool, turns: 0 }));
+    ghost({ blocks, cells, front: [], ok, reason }, JSON.stringify([tool, world.version, cells, ok, reason]));
   }
-
-  const lineKey = () => `road:${cellKey(from)}:${to ? cellKey(to) : ''}:${world.version}`;
 
   function lineTap(at) {
     if (from) to = at;
     else from = at;
-    refreshLine();
+    refreshLine(true);
     show();
-    if (to && !route.reached) notices.show('ここまで しけるよ');
+    if (shortage && !route.cells.length) canBuild({ ...shortage, kind: tool, turns: 0 });
+    else if (tool === 'levee' && !route.cells.length && !route.reached) blocked(preview.reason);
   }
 
   function lay() {
     if (!to) return;
-    refreshLine();
+    refreshLine(true);
     if (!inReach(play.player, to)) return blocked(tooFar);
+    if (shortage && !route.cells.length) {
+      canBuild({ ...shortage, kind: tool, turns: 0 });
+      return show();
+    }
     if (!route.cells.length) return blocked(preview.reason ?? noPlace);
-    const blocks = roadBlocks(route.cells);
+    if (!putAndCheckConnection(() => placeLine(tool, route.cells))) return;
     from = route.cells.at(-1);
     to = undefined;
-    putAndCheckConnection(() => {
-      for (const block of blocks) world.set(block);
-      changed(blocks, 'in', 'place');
-      return true;
-    });
-    refreshLine();
+    refreshLine(true);
     show();
   }
 
@@ -330,8 +376,32 @@ export function createBuild({
     show();
   }
 
-  function tap(x, y) {
+  // ほれたり置けたりしたすぐあとの、同じ所へのタップか。
+  function repeated(x, y, now) {
+    return lastTap && now - lastTap.now < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 8;
+  }
+
+  function digTap(x, y, now) {
+    if (repeated(x, y, now)) return 'done';
+    const hit = view.pick(x, y);
+    if (!hit) return 'done';
+    const isRock = decideAction({ tool, hit, world, buildings, unlocked: getUnlocked() }).type === 'dig';
+    if (!inReach(play.player, hit)) {
+      if (!isRock || !getEasy()) return outOfReach();
+      const [nx, ny, nz] = hit.normal;
+      play.walkTo({ x: hit.x + nx, y: ny === 1 ? hit.y : Math.min(play.player.y, hit.y - 1), z: hit.z + nz });
+      return 'done';
+    }
+    if (!isRock) return 'done';
+    if (getPick() === 0) tired = true;
+    else if (onDig({ x: hit.x, y: hit.y, z: hit.z })) lastTap = { x, y, now };
+    show();
+    return 'done';
+  }
+
+  function tap(x, y, now = performance.now()) {
     if (mode === 'walk') return onWalkTap(x, y);
+    if (mode === 'dig') return digTap(x, y, now);
     const hit = view.pick(x, y);
     if (!hit) return 'done';
     if (!inReach(play.player, hit)) return outOfReach();
@@ -343,9 +413,16 @@ export function createBuild({
       if (range) blocked(problem(shape, options(people)) ?? range);
       else pin(at);
     } else if (line) {
-      const at = roadSpot(hit);
+      const at = lineSpot(hit);
       if (!inReach(play.player, at)) return outOfReach();
       lineTap(at);
+    } else if (mode === 'block' && tapBuildings.has(tool)) {
+      if (repeated(x, y, now)) return 'done';
+      const at = { ...hitSpot(world, hit), turns: 0, kind: tool };
+      if (!inReach(play.player, at)) return outOfReach();
+      const reason = checkPlace({ ...options(people), ...at });
+      if (reason) blocked(reason);
+      else if (canBuild(at) && placeBuilding(at, undefined, true)) lastTap = { x, y, now };
     } else {
       const action = decideAction({ tool: mode === 'erase' ? 'erase' : tool, hit, world, buildings });
       if (action.type === 'placeBlock') {
@@ -367,15 +444,15 @@ export function createBuild({
     yaw = angle;
     people = residents;
     frameAt = now;
-    if (mode === 'build') {
+    if (mode === 'build' || (from && tool === 'levee')) {
       if (now - sampleAt >= 250) {
         sampleAt = now;
         samplePeople();
         if (candidates && !samePosition(candidates.player, play.player)) candidates = undefined;
       }
-      refreshBuilding();
+      if (mode === 'build') refreshBuilding();
     }
-    if (from && previewKey !== lineKey()) refreshLine();
+    if (from) refreshLine();
     if (doomed && eraseVersion !== world.version) {
       eraseVersion = world.version;
       if (!buildings.list().some(({ id }) => id === doomed.id)) clearDoomed();
@@ -390,7 +467,7 @@ export function createBuild({
     cancel: () => setMode('walk'),
     place: () => { if (mode === 'build') buildAtSpot(); else if (line) lay(); },
     toggleLine() {
-      if (tool !== 'road') return;
+      if (tool !== 'road' && tool !== 'levee') return;
       line = !line;
       clearLine();
       show();

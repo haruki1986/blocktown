@@ -22,6 +22,11 @@ export function questTool({ type, target }) {
   return buildingConditions.has(type) && buildingTools.has(target) ? target : null;
 }
 
+export function questMetric({ type, name }) {
+  if (type === 'metric') return name;
+  return type === 'flooded' ? 'flood' : null;
+}
+
 const noResident = '家を たてると まちに 人が ひっこして くるよ';
 
 function element(tag, text, className) {
@@ -60,7 +65,8 @@ function questBadge(quest) {
 }
 
 export function bindQuests(screen, {
-  getState, getItemName, getWorkplace, onLetter, onClaim, onBuild, getEasy, getUnlocked, getFace, signal,
+  getState, getItemName, getWorkplace, onLetter, onClaim, onBuild, onWhy, hasMetric, onDig,
+  getEasy, getUnlocked, getFace, signal,
 }) {
   const button = screen.querySelector('#quests-open');
   const count = screen.querySelector('#quest-count');
@@ -154,11 +160,28 @@ export function bindQuests(screen, {
           onBuild(kind);
         });
       }
-      const digNote = quest.condition.type === 'dug' || quest.condition.type === 'found'
-        ? [element('p', 'ほる どうぐは じゅんびちゅうだよ')] : [];
-      active = { questId, residentId: entry.residentId, detail, complete, work, kind, build, version: '' };
+      const metric = questMetric(quest.condition);
+      const why = metric && onWhy && hasMetric ? element('button', 'なぜ？') : null;
+      if (why) {
+        why.type = 'button';
+        why.setAttribute('aria-haspopup', 'dialog');
+        why.addEventListener('click', () => {
+          why.focus({ preventScroll: true });
+          onWhy(metric);
+        });
+      }
+      const digging = quest.condition.type === 'dug' || quest.condition.type === 'found';
+      const dig = digging && onDig && getEasy && getUnlocked ? element('button', 'ほりに 行く') : null;
+      if (dig) {
+        dig.type = 'button';
+        dig.addEventListener('click', onDig);
+      }
+      const digNote = digging ? element('p', '岩山は 🗺️で さがせるよ') : null;
+      active = { questId, residentId: entry.residentId, detail, complete, work, kind, build,
+        metric, why, dig, digNote, version: '' };
       showLetter(sender, ...questBadge(quest), element('p', plainRuby(quest.text)),
-        element('strong', plainRuby(quest.goal)), ...digNote, detail, complete, ...(build ? [build] : []));
+        element('strong', plainRuby(quest.goal)), ...(digNote ? [digNote] : []), detail,
+        ...[complete, build, why, dig].filter(Boolean));
       updateLetterProgress(entry);
     }
   }
@@ -167,7 +190,9 @@ export function bindQuests(screen, {
     const name = entry.quest.condition.item && getItemName(entry.quest.condition.item);
     const workplace = entry.resident && getWorkplace(entry.residentId);
     const showBuild = Boolean(active.build && !entry.done && getEasy() && getUnlocked().has(active.kind));
-    const version = JSON.stringify([entry.current, entry.target, entry.done, name, workplace, showBuild]);
+    const showWhy = Boolean(active.why && !entry.done && hasMetric(active.metric));
+    const showDig = Boolean(active.dig && !entry.done && getEasy() && getUnlocked().has('dig'));
+    const version = JSON.stringify([entry.current, entry.target, entry.done, name, workplace, showBuild, showWhy, showDig]);
     if (version === active.version) return;
     active.version = version;
     if (entry.resident) {
@@ -177,6 +202,9 @@ export function bindQuests(screen, {
     active.detail.replaceChildren(progress(entry, getItemName));
     active.complete.hidden = !entry.done;
     if (active.build) active.build.hidden = !showBuild;
+    if (active.why) active.why.hidden = !showWhy;
+    if (active.dig) active.dig.hidden = !showDig;
+    if (active.digNote) active.digNote.hidden = showDig || entry.done;
   }
 
   function showResident(id) {
