@@ -1,5 +1,5 @@
 import { QUIZ_KEY_PREFIX } from '../quiz/history.js';
-import { isProfile, KEPT_KEY_PREFIX, PROFILE_LIMIT, PROFILES_KEY, readKept, readTown, SaveStore, TOWN_KEY_PREFIX } from './save.js';
+import { isProfile, KEPT_KEY_PREFIX, OLD_TOWN_KEY_PREFIX, PROFILE_LIMIT, PROFILES_KEY, readKept, readTown, SaveStore, TOWN_KEY_PREFIX } from './save.js';
 import { mapStorage } from './storage.js';
 
 function seen(lastPlayedAt, townText) {
@@ -28,6 +28,26 @@ export function listMain(base) {
     const changed = copied && profile.mainSeen !== mainSeen;
     return { id, name, lastPlayedAt, level, copied, changed, mainSeen };
   });
+}
+
+export function deletePerson(storage, id) {
+  const keys = [TOWN_KEY_PREFIX, QUIZ_KEY_PREFIX, OLD_TOWN_KEY_PREFIX, KEPT_KEY_PREFIX].map(prefix => prefix + id);
+  try {
+    const profiles = JSON.parse(storage.getItem(PROFILES_KEY) ?? '[]');
+    if (!Array.isArray(profiles)) return { ok: false };
+    const remaining = profiles.filter(profile => profile?.id !== id);
+    if (remaining.length !== profiles.length) {
+      const text = JSON.stringify(remaining);
+      storage.setItem(PROFILES_KEY, text);
+      if (storage.getItem(PROFILES_KEY) !== text) return { ok: false };
+    }
+    for (const key of keys) storage.removeItem(key);
+    const saved = JSON.parse(storage.getItem(PROFILES_KEY) ?? '[]');
+    return { ok: Array.isArray(saved) && saved.every(profile => profile?.id !== id)
+      && keys.every(key => storage.getItem(key) === null) };
+  } catch {
+    return { ok: false };
+  }
 }
 
 function writeCopy(own, changes, profile) {

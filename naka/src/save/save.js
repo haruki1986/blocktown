@@ -20,7 +20,7 @@ export const PROFILE_LIMIT = 6;
 export const PROFILES_KEY = 'blocktown:profiles';
 export const TOWN_KEY_PREFIX = 'blocktown:town:';
 export const KEPT_KEY_PREFIX = 'blocktown:kept:';
-const OLD_TOWN_KEY_PREFIX = 'blocktown:oldtown:';
+export const OLD_TOWN_KEY_PREFIX = 'blocktown:oldtown:';
 const difficulties = new Set(['easy', 'normal', 'hard']);
 const legacyBuildingKinds = new Set(['house', 'tree', 'tower', 'shop', 'park']);
 const buildingKinds = new Set([...legacyBuildingKinds, ...NEW_BUILDING_KINDS]);
@@ -365,6 +365,10 @@ export class SaveStore {
       }
     }
     return this.#profiles.map(profile => ({ ...profile }));
+  }
+
+  forgetProfile(id) {
+    this.#profiles = this.#profiles.filter(profile => profile.id !== id);
   }
 
   reloadProfiles(id) {

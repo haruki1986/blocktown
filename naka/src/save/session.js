@@ -1,4 +1,4 @@
-import { copyMain, swapKept } from './copy-main.js';
+import { copyMain, deletePerson, swapKept } from './copy-main.js';
 import { SaveStore } from './save.js';
 import { mapStorage } from './storage.js';
 
@@ -13,6 +13,14 @@ export class SessionStore extends SaveStore {
 
   swapKept(base, id) {
     return this.#changeTown(id, current => swapKept(mapStorage(base), id, current));
+  }
+
+  deletePerson(base, id) {
+    if (base && (!deletePerson(base, id).ok || !deletePerson(mapStorage(base), id).ok)) return { ok: false };
+    this.#unsaved.delete(id);
+    this.#unkept.delete(id);
+    this.forgetProfile(id);
+    return { ok: true };
   }
 
   #changeTown(id, change) {
